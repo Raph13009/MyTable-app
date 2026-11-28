@@ -1751,10 +1751,10 @@ export default function BookingForm({ chef, chefName, menus }: BookingFormProps)
               <div className="w-full">
                 <p className="mb-2 text-sm font-medium text-neutral-800">{t('booking.mealTime')} *</p>
                 <div className="grid grid-cols-2 gap-3">
-                  {[
-                    { value: 'dejeuner', label: t('booking.mealTimeLunch') },
-                    { value: 'diner', label: t('booking.mealTimeDinner') },
-                  ].map((option) => {
+                  {([
+                    { value: 'dejeuner' as const, label: t('booking.mealTimeLunch') },
+                    { value: 'diner' as const, label: t('booking.mealTimeDinner') },
+                  ]).map((option) => {
                     const selected = formData.mealTime === option.value
                     return (
                       <button
