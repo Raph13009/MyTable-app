@@ -157,9 +157,13 @@ export async function processBookingDecision(
     : []
 
   try {
+    const { isManualReassignNotes } = await import('@/lib/manualReassign')
+    const isManual = isManualReassignNotes(booking.notes)
     await sendEmail({
       to: booking.email,
-      subject: emailSubjects.bookingAcceptedToClient,
+      subject: isManual
+        ? emailSubjects.bookingManualMatchToClient
+        : emailSubjects.bookingAcceptedToClient,
       html: emailTemplates.bookingAcceptedToClient(
         booking.first_name || '',
         chefFirstName,
@@ -170,7 +174,7 @@ export async function processBookingDecision(
           profilePicture: (chef as any)?.profile_picture || null,
           portraitUrl: (chef as any)?.portrait_fr || (chef as any)?.portrait_en || null,
           galleryUrls: dishPhotos,
-          variant: 'accept',
+          variant: isManual ? 'manual' : 'accept',
         }
       ),
     })

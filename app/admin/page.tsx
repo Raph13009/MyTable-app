@@ -7,6 +7,7 @@ import AdminMessaging from '@/components/admin/AdminMessaging'
 import AdminChefs from '@/components/admin/AdminChefs'
 import AdminAnalytics from '@/components/admin/AdminAnalytics'
 import AdminEmails from '@/components/admin/AdminEmails'
+import AdminReassign from '@/components/admin/AdminReassign'
 
 const ADMIN_UID = '8d154623-1aba-475c-9a7b-9ab39f3f84d2'
 
@@ -20,7 +21,7 @@ export default function AdminPage() {
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
   const [activeSection, setActiveSection] = useState<
-    'messaging' | 'chefs' | 'analytics' | 'emails'
+    'messaging' | 'chefs' | 'analytics' | 'emails' | 'reassign'
   >('chefs')
 
   useEffect(() => {
@@ -237,6 +238,16 @@ export default function AdminPage() {
             >
               Analytics
             </button>
+            <button
+              onClick={() => setActiveSection('reassign')}
+              className={`py-4 px-1 border-b-2 font-medium text-sm transition-colors ${
+                activeSection === 'reassign'
+                  ? 'border-[#FBCF03] text-black'
+                  : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
+              }`}
+            >
+              Reprise
+            </button>
           </nav>
         </div>
       </div>
@@ -250,6 +261,8 @@ export default function AdminPage() {
           <AdminAnalytics />
         ) : activeSection === 'emails' ? (
           <AdminEmails />
+        ) : activeSection === 'reassign' ? (
+          <AdminReassign />
         ) : (
           <AdminChefs />
         )}

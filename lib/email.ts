@@ -535,7 +535,8 @@ export const emailTemplates = {
     bookingDetails: any,
     acceptUrl: string,
     refuseUrl: string,
-    baseUrl?: string
+    baseUrl?: string,
+    options?: { omitCountdown?: boolean; omitRaceParagraphs?: boolean }
   ) => {
     const detailsHtml = buildBookingDetailsHtml({
       ...bookingDetails,
@@ -549,14 +550,23 @@ export const emailTemplates = {
       ? `${bookingDetails.estimatedTotalPrice.toFixed(2)} €`
       : (bookingDetails.totalPrice ? `${bookingDetails.totalPrice.toFixed(2)} €` : 'non communiqué')
 
-    const content = `
-      <p>Bonjour ${chefName},</p>
-      <p>Vous avez été sélectionné comme <strong>chef de remplacement</strong> pour une prestation de <strong>${guestsText} convives</strong>.</p>
-      <div style="background-color:#FFFBEB;border:2px solid #FBCF03;padding:18px 22px;margin:20px 0 24px 0;border-radius:8px;">
+    // #21 / PDF p.30 : reprise manuelle — sans encadré compteur ni phrases « 2 premiers ».
+    const countdownHtml = options?.omitCountdown
+      ? ''
+      : `<div style="background-color:#FFFBEB;border:2px solid #FBCF03;padding:18px 22px;margin:20px 0 24px 0;border-radius:8px;">
         <p style="margin:0;font-weight:700;font-size:16px;line-height:1.55;color:#111;">
           ⏱️ Vous avez 3 heures pour répondre à cette demande de remplacement.
         </p>
-      </div>
+      </div>`
+    const raceHtml = options?.omitRaceParagraphs
+      ? ''
+      : `<p>Cette demande est également envoyée à d'autres chefs qualifiés à proximité.</p>
+      <p><strong>Les 2 premiers chefs qui acceptent deviennent candidats.</strong> Le client choisira ensuite entre eux. Si le bouton n'aboutit pas, c'est que deux chefs ont déjà confirmé avant vous.</p>`
+
+    const content = `
+      <p>Bonjour ${chefName},</p>
+      <p>Vous avez été sélectionné comme <strong>chef de remplacement</strong> pour une prestation de <strong>${guestsText} convives</strong>.</p>
+      ${countdownHtml}
       <p style="margin: 0 0 10px 0; color: #444;">
         Le Chef initialement prévu pour ce client n'est plus disponible. <strong>Tentez votre chance&nbsp;!</strong>
       </p>
@@ -566,8 +576,7 @@ export const emailTemplates = {
       </p>
       <p><strong>Budget par personne :</strong> ${budgetPerPersonText}<br/>
       <strong>Budget total estimé :</strong> ${totalBudgetText}</p>
-      <p>Cette demande est également envoyée à d'autres chefs qualifiés à proximité.</p>
-      <p><strong>Les 2 premiers chefs qui acceptent deviennent candidats.</strong> Le client choisira ensuite entre eux. Si le bouton n'aboutit pas, c'est que deux chefs ont déjà confirmé avant vous.</p>
+      ${raceHtml}
       ${detailsHtml}
       <p>Merci de répondre rapidement :</p>
     `
