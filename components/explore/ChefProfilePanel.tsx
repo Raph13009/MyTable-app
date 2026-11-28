@@ -14,6 +14,10 @@ import {
 import { getOptimizedSupabaseImageUrl } from '@/lib/image-utils'
 import { ExploreChef } from './types'
 import { FramedPhoto } from './FramedPhoto'
+import {
+  buildBookHrefWithEventBrief,
+  type ExploreEventBrief,
+} from '@/lib/exploreEventBrief'
 
 interface ChefProfilePanelProps {
   chef: ExploreChef
@@ -21,6 +25,7 @@ interface ChefProfilePanelProps {
   variant: 'drawer' | 'pane' | 'sheet'
   onClose: () => void
   sitBelowOverlay?: boolean
+  eventBrief?: ExploreEventBrief | null
 }
 
 type MenuCourse = { label: string; body: string }
@@ -83,7 +88,13 @@ function formatPricePerPerson(price: number | null, locale: string): string | nu
   return locale === 'en' ? `${Math.round(price)}€ / guest` : `${Math.round(price)} €/pers.`
 }
 
-export function ChefProfilePanel({ chef, variant, onClose, sitBelowOverlay = false }: ChefProfilePanelProps) {
+export function ChefProfilePanel({
+  chef,
+  variant,
+  onClose,
+  sitBelowOverlay = false,
+  eventBrief = null,
+}: ChefProfilePanelProps) {
   const router = useRouter()
   const { t, locale } = useTranslation()
   const closeButtonRef = useRef<HTMLButtonElement | null>(null)
@@ -185,7 +196,7 @@ export function ChefProfilePanel({ chef, variant, onClose, sitBelowOverlay = fal
       chef_slug: chef.slug,
       source: variant,
     })
-    router.push(`/book/${chef.slug}`)
+    router.push(buildBookHrefWithEventBrief(chef.slug || chef.id, eventBrief))
   }
 
   const openLightbox = (index: number) => {

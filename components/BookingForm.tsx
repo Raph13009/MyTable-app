@@ -37,6 +37,11 @@ import { splitFullNameForBooking } from '@/lib/splitFullName'
 import { EventAddressAutocomplete } from '@/components/booking/EventAddressAutocomplete'
 import { AnnexChefCard } from '@/components/booking/AnnexChefCard'
 import { createClient } from '@/lib/supabase/client'
+import {
+  clearExploreEventBriefSession,
+  readExploreEventBriefFromSearchParams,
+  readExploreEventBriefFromSession,
+} from '@/lib/exploreEventBrief'
 
 type Chef = Database['public']['Tables']['chefs']['Row']
 type Menu = Database['public']['Tables']['menus']['Row']
@@ -310,19 +315,25 @@ export default function BookingForm({ chef, chefName, menus }: BookingFormProps)
     submitGuardRef.current.finish()
     idempotencyTokenRef.current = null
     setIdempotencyToken(null)
+    const fromUrl =
+      typeof window !== 'undefined'
+        ? readExploreEventBriefFromSearchParams(new URLSearchParams(window.location.search))
+        : null
+    const brief = fromUrl ?? (typeof window !== 'undefined' ? readExploreEventBriefFromSession() : null)
+
     setFormData({
       fullName: '',
       email: '',
       phone: '',
       serviceType: '' as ServiceType | '',
-      bookingDate: '',
+      bookingDate: brief?.date ?? '',
       isDateFlexible: false,
       alternativeDates: [],
-      eventAddress: '',
-      fullAddress: '',
-      city: '',
+      eventAddress: brief?.city ?? '',
+      fullAddress: brief?.city ?? '',
+      city: brief?.city ?? '',
       postalCode: '',
-      guestsCount: '2',
+      guestsCount: brief ? String(brief.guests) : '2',
       childrenCount: '0',
       mealTime: '' as 'dejeuner' | 'diner' | '',
       periodStartDate: '',
@@ -337,8 +348,13 @@ export default function BookingForm({ chef, chefName, menus }: BookingFormProps)
       notes: '',
       shareWithNearbyChefs: false,
       nearbyChefIds: [],
-      manualAddressMode: false,
+      manualAddressMode: Boolean(brief?.city),
     })
+
+    if (brief) {
+      clearExploreEventBriefSession()
+    }
+
     setResolvedNearbyChefs([])
     setClientMapCoords(null)
     setNearbyChefsLoading(false)

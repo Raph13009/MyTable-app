@@ -19,6 +19,15 @@ import {
   type ExploreLocationSelection,
   type ExploreLocationSuggestion,
 } from '@/lib/exploreLocationSearch'
+import { slugToCityName } from '@/lib/geocodeCitySlug'
+import {
+  markExploreEventBriefDismissed,
+  readExploreEventBriefFromSession,
+  wasExploreEventBriefDismissed,
+  writeExploreEventBriefToSession,
+  type ExploreEventBrief,
+} from '@/lib/exploreEventBrief'
+import { EventBriefModal } from './EventBriefModal'
 
 interface ExploreLayoutProps {
   chefs: ExploreChef[]
@@ -116,11 +125,32 @@ export function ExploreLayout({
   const [mobileSheetSnap, setMobileSheetSnap] = useState<'bottom' | 'mid' | 'full'>('bottom')
   const [mobileSheetDragTranslate, setMobileSheetDragTranslate] = useState<number | null>(null)
   const [profileChefId, setProfileChefId] = useState<string | null>(null)
+  const [eventBrief, setEventBrief] = useState<ExploreEventBrief | null>(null)
+  const [showEventBriefModal, setShowEventBriefModal] = useState(false)
   const selectedChefId = pinnedChefId ?? hoveredChefId
   const profileChef = useMemo(
     () => (profileChefId ? chefs.find((chef) => chef.id === profileChefId) || null : null),
     [chefs, profileChefId]
   )
+  const eventBriefCitySeed = useMemo(() => {
+    // Prefill ville courte depuis le slug de route (ex. /explore/lyon → Lyon).
+    if (initialFocusedRegionSlug) return slugToCityName(initialFocusedRegionSlug)
+    if (initialLocation?.label) {
+      return initialLocation.label.split(',')[0]?.trim() || initialLocation.label
+    }
+    return ''
+  }, [initialFocusedRegionSlug, initialLocation])
+
+  useEffect(() => {
+    const stored = readExploreEventBriefFromSession()
+    if (stored) {
+      setEventBrief(stored)
+      return
+    }
+    if (!wasExploreEventBriefDismissed()) {
+      setShowEventBriefModal(true)
+    }
+  }, [])
 
   const openChefProfile = useCallback((chef: ExploreChef) => {
     setPinnedChefId(chef.id)
@@ -602,6 +632,7 @@ export function ExploreLayout({
                 variant="sheet"
                 onClose={handleCloseProfile}
                 sitBelowOverlay={useExplore2MobileLayout}
+                eventBrief={eventBrief}
               />
             )}
           </div>
@@ -620,6 +651,7 @@ export function ExploreLayout({
                     chef={profileChef}
                     variant="pane"
                     onClose={handleCloseProfile}
+                    eventBrief={eventBrief}
                   />
                 ) : (
                   <div
@@ -700,12 +732,30 @@ export function ExploreLayout({
                   chef={profileChef}
                   variant="drawer"
                   onClose={handleCloseProfile}
+                  eventBrief={eventBrief}
                 />
               )}
             </div>
           </div>
         )}
       </section>
+
+      <EventBriefModal
+        open={showEventBriefModal}
+        initialCity={eventBriefCitySeed}
+        onComplete={(brief) => {
+          writeExploreEventBriefToSession(brief)
+          setEventBrief(brief)
+          setShowEventBriefModal(false)
+          if (brief.city.trim()) {
+            setSearchQuery(brief.city.trim())
+          }
+        }}
+        onSkip={() => {
+          markExploreEventBriefDismissed()
+          setShowEventBriefModal(false)
+        }}
+      />
     </main>
   )
 }
