@@ -188,10 +188,10 @@ export async function GET(request: NextRequest) {
       }
       const chatUrl = `${baseUrl}/chat/${conversationId}`
 
-      // Récupérer les infos du chef
+      // Récupérer les infos du chef (+ médias pour mail #33)
       const { data: chef } = await supabase
         .from('chefs')
-        .select('email, name')
+        .select('email, name, profile_picture, portrait_fr, portrait_en, dish_photos')
         .eq('id', bookingRequest.chef_id)
         .single()
 
@@ -203,24 +203,30 @@ export async function GET(request: NextRequest) {
         console.log('[decision] Chef name:', (chef as any).name)
       }
 
-      // Extraire prénom et nom du chef
       const chefFullName = chef ? (chef as any).name : 'Chef'
       const chefNameParts = chefFullName.split(' ')
       const chefFirstName = chefNameParts[0] || chefFullName
       const chefLastName = chefNameParts.slice(1).join(' ') || ''
+      const dishPhotos = Array.isArray((chef as any)?.dish_photos)
+        ? ((chef as any).dish_photos as string[])
+        : []
 
-      // Envoyer l'email informatif au client avec lien direct vers le chat
-      // (le lien redirige vers /login?next=/chat/[id] si non connecté)
       try {
         await sendEmail({
           to: bookingRequest.email,
           subject: emailSubjects.bookingAcceptedToClient,
           html: emailTemplates.bookingAcceptedToClient(
-            `${bookingRequest.first_name} ${bookingRequest.last_name}`,
+            bookingRequest.first_name || '',
             chefFirstName,
             chefLastName,
             chatUrl,
-            baseUrl
+            baseUrl,
+            {
+              profilePicture: (chef as any)?.profile_picture || null,
+              portraitUrl: (chef as any)?.portrait_fr || (chef as any)?.portrait_en || null,
+              galleryUrls: dishPhotos,
+              variant: 'accept',
+            }
           ),
         })
         console.log('[decision] ✅ Email sent to client')
