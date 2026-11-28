@@ -574,7 +574,7 @@ export function ExploreLayout({
                 </div>
                 <div
                   ref={mobileSheetScrollRef}
-                  className={`explore-scroll explore-scroll--hidden h-[calc(100%-72px)] overscroll-contain px-4 pb-[calc(env(safe-area-inset-bottom)+8rem)] ${
+                  className={`explore-scroll explore-scroll--hidden h-[calc(100%-72px)] overscroll-contain px-4 pb-[max(2rem,calc(env(safe-area-inset-bottom)+2rem))] ${
                     mobileSheetSnap === 'bottom' ? 'overflow-hidden' : 'overflow-y-auto'
                   }`}
                 >
