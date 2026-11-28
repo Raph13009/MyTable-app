@@ -1,0 +1,154 @@
+/**
+ * Formulaires globaux (#35) + matching (#37).
+ * Classement : budget → distance → convives.
+ * Si aucun menu ≤ budget client : référentiel bas GLOBAL_BUDGET_FLOOR_EUR (60).
+ */
+
+import { haversineDistanceKm } from '@/lib/geo'
+
+export const GLOBAL_BOOKING_MARKER = '[[mt:global]]'
+export const GLOBAL_MAX_MATCHED_CHEFS = 3
+export const GLOBAL_MAX_ACCEPTED = 1
+/** Référentiel bas si aucun menu compatible (#37 / Raph). */
+export const GLOBAL_BUDGET_FLOOR_EUR = 60
+
+export const GLOBAL_BUDGET_MIN: Record<
+  'repas_domicile' | 'cours_cuisine' | 'mise_en_demeure',
+  number
+> = {
+  repas_domicile: 70,
+  cours_cuisine: 60,
+  mise_en_demeure: 250,
+}
+
+export type GlobalServiceType = keyof typeof GLOBAL_BUDGET_MIN
+
+export type ChefMenuPrice = { chef_id: string; price: number | null }
+
+export type GlobalMatchCandidate = {
+  id: string
+  name: string
+  email: string | null
+  phone: string | null
+  latitude: number
+  longitude: number
+  min_guests: number | null
+  max_guests: number | null
+  availability_radius_km: number | null
+  /** Prix menu le plus bas du chef (repas) ; null si aucun */
+  cheapestMenuPrice: number | null
+}
+
+export type GlobalMatchInput = {
+  serviceType: GlobalServiceType
+  /** Budget max client (€/pers ou €/jour selon service) */
+  budgetMax: number
+  guestsCount: number
+  latitude: number
+  longitude: number
+  radiusKm?: number
+}
+
+export function isGlobalBookingNotes(notes: string | null | undefined): boolean {
+  return typeof notes === 'string' && notes.includes(GLOBAL_BOOKING_MARKER)
+}
+
+export function stripGlobalMarker(notes: string | null | undefined): string {
+  if (!notes) return ''
+  return notes.replace(GLOBAL_BOOKING_MARKER, '').trim()
+}
+
+export function withGlobalMarker(notes: string | null | undefined): string {
+  const body = (notes || '').trim()
+  if (body.includes(GLOBAL_BOOKING_MARKER)) return body
+  return body ? `${GLOBAL_BOOKING_MARKER}\n${body}` : GLOBAL_BOOKING_MARKER
+}
+
+export function validateGlobalBudget(
+  serviceType: GlobalServiceType,
+  budgetMax: number
+): { ok: true } | { ok: false; min: number } {
+  const min = GLOBAL_BUDGET_MIN[serviceType]
+  if (!Number.isFinite(budgetMax) || budgetMax < min) {
+    return { ok: false, min }
+  }
+  return { ok: true }
+}
+
+/**
+ * Score budget : 0 = parfait (menu ≤ budget), sinon écart au-dessus.
+ * Si aucun menu ≤ budget : compare avec floor 60 € (ne pas exclure).
+ */
+export function budgetRankScore(
+  cheapestMenuPrice: number | null,
+  budgetMax: number,
+  floorEur: number = GLOBAL_BUDGET_FLOOR_EUR
+): number {
+  const refBudget = Math.max(budgetMax, floorEur)
+  if (cheapestMenuPrice == null || !Number.isFinite(cheapestMenuPrice)) {
+    // Pas de menu : pénalité moyenne (après ceux qui matchent)
+    return 10_000 + Math.abs(refBudget - floorEur)
+  }
+  if (cheapestMenuPrice <= budgetMax) {
+    return budgetMax - cheapestMenuPrice // plus proche du budget = mieux (petit score)
+  }
+  // Au-dessus du budget client : utiliser floor — écart vs floor
+  return 1_000 + Math.max(0, cheapestMenuPrice - floorEur)
+}
+
+export function guestsRankScore(
+  guestsCount: number,
+  minGuests: number | null,
+  maxGuests: number | null
+): number {
+  const min = minGuests == null ? 1 : minGuests
+  const max = maxGuests == null ? 999 : maxGuests
+  if (guestsCount >= min && guestsCount <= max) return 0
+  if (guestsCount < min) return min - guestsCount
+  return guestsCount - max
+}
+
+export function rankGlobalChefs(
+  candidates: GlobalMatchCandidate[],
+  input: GlobalMatchInput
+): Array<GlobalMatchCandidate & { distanceKm: number; budgetScore: number; guestsScore: number }> {
+  const radius = input.radiusKm ?? 100
+  const ranked = candidates
+    .map((c) => {
+      const distanceKm = haversineDistanceKm(
+        input.latitude,
+        input.longitude,
+        c.latitude,
+        c.longitude
+      )
+      if (distanceKm > radius) return null
+      const chefRadius = c.availability_radius_km
+      if (chefRadius != null && Number.isFinite(chefRadius) && distanceKm > chefRadius) {
+        return null
+      }
+      return {
+        ...c,
+        distanceKm,
+        budgetScore: budgetRankScore(c.cheapestMenuPrice, input.budgetMax),
+        guestsScore: guestsRankScore(input.guestsCount, c.min_guests, c.max_guests),
+      }
+    })
+    .filter((c): c is NonNullable<typeof c> => c !== null)
+
+  ranked.sort((a, b) => {
+    if (a.budgetScore !== b.budgetScore) return a.budgetScore - b.budgetScore
+    if (a.distanceKm !== b.distanceKm) return a.distanceKm - b.distanceKm
+    if (a.guestsScore !== b.guestsScore) return a.guestsScore - b.guestsScore
+    return a.id.localeCompare(b.id)
+  })
+
+  return ranked
+}
+
+export function selectTopGlobalChefs(
+  candidates: GlobalMatchCandidate[],
+  input: GlobalMatchInput,
+  limit: number = GLOBAL_MAX_MATCHED_CHEFS
+) {
+  return rankGlobalChefs(candidates, input).slice(0, limit)
+}
