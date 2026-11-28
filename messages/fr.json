@@ -52,12 +52,27 @@
     "profile": {
       "loading": "Chargement du profil…",
       "loadError": "Impossible de charger le profil. Réessayez.",
-      "gallery": "Créations",
+      "gallery": "Photos",
+      "enlargePhoto": "Agrandir la photo",
       "portrait": "Portrait MyTable",
-      "menus": "Suggestions de menus",
+      "menus": "Exemples de menus",
+      "menusDisclaimer": "Menus indicatifs, à confirmer avec le Chef selon la saison.",
       "menusExpand": "Voir les {{count}} menus",
       "menusCollapse": "Réduire les menus",
+      "verified": "Vérifié par MyTable",
+      "priceLabel": "Tarif",
+      "guestsLabel": "Convives",
+      "goodToKnow": "Bon à savoir",
+      "goodToKnowItems": {
+        "ingredients": "Ingrédients et cuisine chez vous",
+        "service": "Service inclus — supplément possible pour les grands groupes",
+        "kitchen": "Cuisine laissée propre",
+        "allergies": "Allergies et régimes pris en compte",
+        "payment": "Versement au chef après la prestation",
+        "cancellation": "Annulation gratuite jusqu’à 5 jours avant"
+      },
       "contact": "Contacter le Chef",
+      "contactNamed": "Contacter {{name}}",
       "reassurance": "Sans engagement ni paiement — échangez d'abord avec le Chef, puis décidez."
     }
   },

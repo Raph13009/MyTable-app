@@ -52,12 +52,27 @@
     "profile": {
       "loading": "Loading profile…",
       "loadError": "Could not load this profile. Please try again.",
-      "gallery": "Creations",
+      "gallery": "Photos",
+      "enlargePhoto": "Enlarge photo",
       "portrait": "MyTable portrait",
-      "menus": "Menu suggestions",
+      "menus": "Sample menus",
+      "menusDisclaimer": "Indicative menus — confirm with the Chef according to the season.",
       "menusExpand": "See all {{count}} menus",
       "menusCollapse": "Show fewer menus",
+      "verified": "Verified by MyTable",
+      "priceLabel": "Price",
+      "guestsLabel": "Guests",
+      "goodToKnow": "Good to know",
+      "goodToKnowItems": {
+        "ingredients": "Ingredients and cooking at your place",
+        "service": "Service included — surcharge possible for larger groups",
+        "kitchen": "Kitchen left clean",
+        "allergies": "Allergies and diets taken into account",
+        "payment": "Payment to the chef after the experience",
+        "cancellation": "Free cancellation up to 5 days before"
+      },
       "contact": "Contact the Chef",
+      "contactNamed": "Contact {{name}}",
       "reassurance": "No commitment and no payment — talk with the Chef first, then decide."
     }
   },

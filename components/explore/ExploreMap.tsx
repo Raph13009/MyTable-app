@@ -203,6 +203,7 @@ interface ExploreMapProps {
   onChefClick?: (chefId: string) => void
   onVisibleChefIdsChange?: (chefIds: string[]) => void
   onSelectionClear?: () => void
+  onViewProfile?: (chef: ExploreChef) => void
 }
 
 function formatChefNameWithPrefix(name: string, fallback = 'Chef'): string {
@@ -530,6 +531,7 @@ export function ExploreMap({
   onChefClick,
   onVisibleChefIdsChange,
   onSelectionClear,
+  onViewProfile,
 }: ExploreMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null)
   const mapRef = useRef<mapboxgl.Map | null>(null)
@@ -1536,6 +1538,7 @@ export function ExploreMap({
         <ChefMapPopup
           chef={popupChef}
           onRequestClose={closePinnedPopup}
+          onViewProfile={onViewProfile}
           onCardClick={() => {
             if (popupPinnedRef.current) {
               closePinnedPopup()

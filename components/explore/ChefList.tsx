@@ -18,6 +18,7 @@ interface ChefListProps {
   breakOutOfIframe?: boolean
   /** Horizontal card layout for desktop list mode */
   horizontal?: boolean
+  onViewProfile?: (chef: ExploreChef) => void
 }
 
 export function ChefList({
@@ -31,6 +32,7 @@ export function ChefList({
   compact = false,
   breakOutOfIframe = false,
   horizontal = false,
+  onViewProfile,
 }: ChefListProps) {
   const { t } = useTranslation()
 
@@ -63,6 +65,7 @@ export function ChefList({
               compact={compact}
               breakOutOfIframe={breakOutOfIframe}
               horizontal={horizontal}
+              onViewProfile={onViewProfile}
             />
           ))
         )}

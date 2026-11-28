@@ -5,9 +5,11 @@ import { useRouter } from 'next/navigation'
 import { ArrowLeft } from 'lucide-react'
 import { ChefMapPopup } from './ChefMapPopup'
 import { ChefList } from './ChefList'
+import { ChefProfilePanel } from './ChefProfilePanel'
 import { ExploreMap } from './ExploreMap'
 import { LocationSearchBar } from './LocationSearchBar'
 import { ExploreChef } from './types'
+import { prefetchChefProfile } from '@/lib/chefProfile'
 import { FRANCE_CENTER, FRANCE_ZOOM, EMBEDDED_FRANCE_ZOOM, RegionBBox, getChefAvailabilityRadiusKm } from '@/lib/regions'
 import BookingLanguageSwitcher from '@/components/BookingLanguageSwitcher'
 import { useTranslation } from '@/hooks/useTranslation'
@@ -114,7 +116,22 @@ export function ExploreLayout({
   const sheetDragRef = useRef<{ startY: number; startTranslate: number; hasMoved: boolean } | null>(null)
   const [mobileSheetSnap, setMobileSheetSnap] = useState<'bottom' | 'mid' | 'full'>('bottom')
   const [mobileSheetDragTranslate, setMobileSheetDragTranslate] = useState<number | null>(null)
+  const [profileChefId, setProfileChefId] = useState<string | null>(null)
   const selectedChefId = pinnedChefId ?? hoveredChefId
+  const profileChef = useMemo(
+    () => (profileChefId ? chefs.find((chef) => chef.id === profileChefId) || null : null),
+    [chefs, profileChefId]
+  )
+
+  const handleViewProfile = useCallback((chef: ExploreChef) => {
+    setPinnedChefId(chef.id)
+    setProfileChefId(chef.id)
+    prefetchChefProfile(chef.slug)
+  }, [])
+
+  const handleCloseProfile = useCallback(() => {
+    setProfileChefId(null)
+  }, [])
 
   const sortedChefs = useMemo(() => {
     return [...chefs].sort((a, b) => a.name.localeCompare(b.name, locale))
@@ -484,6 +501,7 @@ export function ExploreLayout({
               onChefClick={handleChefBubbleClick}
               onSelectionClear={handleSelectionClear}
               onVisibleChefIdsChange={setMapVisibleChefIds}
+              onViewProfile={handleViewProfile}
               initialRegionBBox={initialRegionBBox}
               focusedRegionSlug={focusedRegionSlug}
               searchViewport={searchViewport}
@@ -548,6 +566,7 @@ export function ExploreLayout({
                       outOfRangeChefIds={outOfRangeChefIdsSet}
                       onChefMountRef={handleChefMountRef}
                       onChefNameClick={handleChefNameToggle}
+                      onViewProfile={handleViewProfile}
                       forceMobileCardStyle
                       compact
                       breakOutOfIframe={embedded}
@@ -557,17 +576,26 @@ export function ExploreLayout({
                 </div>
               </aside>
             )}
-            {useBottomCardOnMobile && pinnedChefId && (() => {
+            {useBottomCardOnMobile && pinnedChefId && !profileChef && (() => {
               const chef = mapDataChefs.find((c) => c.id === pinnedChefId)
               if (!chef) return null
               return (
                 <ChefMapPopup
                   chef={chef}
                   onRequestClose={() => setPinnedChefId(null)}
+                  onViewProfile={handleViewProfile}
                   bottomSheet
                 />
               )
             })()}
+            {profileChef && (
+              <ChefProfilePanel
+                chef={profileChef}
+                variant="sheet"
+                onClose={handleCloseProfile}
+                sitBelowOverlay={useExplore2MobileLayout}
+              />
+            )}
           </div>
         ) : (
           <div className="w-full overflow-hidden h-[calc(100dvh-64px)] lg:h-[calc(100dvh-84px)]">
@@ -592,6 +620,7 @@ export function ExploreLayout({
                     outOfRangeChefIds={outOfRangeChefIdsSet}
                     onChefMountRef={handleChefMountRef}
                     onChefNameClick={handleChefNameToggle}
+                    onViewProfile={handleViewProfile}
                     horizontal
                     breakOutOfIframe={embedded}
                   />
@@ -640,6 +669,7 @@ export function ExploreLayout({
                       onChefClick={handleChefBubbleClick}
                       onSelectionClear={handleSelectionClear}
                       onVisibleChefIdsChange={setMapVisibleChefIds}
+                      onViewProfile={handleViewProfile}
                       initialRegionBBox={initialRegionBBox}
                       focusedRegionSlug={focusedRegionSlug}
                       searchViewport={searchViewport}
@@ -650,6 +680,13 @@ export function ExploreLayout({
                   </div>
                 </div>
               </div>
+              {profileChef && (
+                <ChefProfilePanel
+                  chef={profileChef}
+                  variant="drawer"
+                  onClose={handleCloseProfile}
+                />
+              )}
             </div>
           </div>
         )}
