@@ -212,9 +212,13 @@ export async function GET(request: NextRequest) {
         : []
 
       try {
+        const { isManualReassignNotes } = await import('@/lib/manualReassign')
+        const isManual = isManualReassignNotes(bookingRequest.notes)
         await sendEmail({
           to: bookingRequest.email,
-          subject: emailSubjects.bookingAcceptedToClient,
+          subject: isManual
+            ? emailSubjects.bookingManualMatchToClient
+            : emailSubjects.bookingAcceptedToClient,
           html: emailTemplates.bookingAcceptedToClient(
             bookingRequest.first_name || '',
             chefFirstName,
@@ -225,7 +229,7 @@ export async function GET(request: NextRequest) {
               profilePicture: (chef as any)?.profile_picture || null,
               portraitUrl: (chef as any)?.portrait_fr || (chef as any)?.portrait_en || null,
               galleryUrls: dishPhotos,
-              variant: 'accept',
+              variant: isManual ? 'manual' : 'accept',
             }
           ),
         })

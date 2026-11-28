@@ -8,6 +8,7 @@ import { getServiceTypeLabel } from '@/lib/i18n/constants'
 import { formatDateForDisplay } from '@/lib/dateUtils'
 import { notifyChefFallbackBookingWhatsApp } from '@/lib/whatsapp'
 import { GLOBAL_MAX_ACCEPTED, isGlobalBookingNotes } from '@/lib/globalBooking'
+import { isManualReassignNotes, MANUAL_REASSIGN_MAX_ACCEPTED } from '@/lib/manualReassign'
 
 type AdminClient = SupabaseClient<Database>
 
@@ -568,10 +569,15 @@ export async function resolveFallbackAcceptClaim(
     return { ok: true, locked: false, acceptedCount: 1 }
   }
 
-  const isGlobal = isGlobalBookingNotes(booking.notes)
-  const maxAccepted = isGlobal ? GLOBAL_MAX_ACCEPTED : FALLBACK_MAX_ACCEPTED_CANDIDATES
-  // Global (#37) : parallèle, 1er acceptant — pas de fenêtre exclusive « primary ».
-  const isPrimaryExclusive = !booking.fallback_previous_booking_id && !isGlobal
+  const isFirstAcceptWins =
+    isGlobalBookingNotes(booking.notes) || isManualReassignNotes(booking.notes)
+  const maxAccepted = isFirstAcceptWins
+    ? isManualReassignNotes(booking.notes)
+      ? MANUAL_REASSIGN_MAX_ACCEPTED
+      : GLOBAL_MAX_ACCEPTED
+    : FALLBACK_MAX_ACCEPTED_CANDIDATES
+  // Global (#37) / reprise (#21) : parallèle, 1er acceptant — pas de fenêtre exclusive « primary ».
+  const isPrimaryExclusive = !booking.fallback_previous_booking_id && !isFirstAcceptWins
 
   if (isPrimaryExclusive) {
     await expireOtherPendingInFallbackGroup(supabase, fallbackGroupId, acceptedBookingId)
