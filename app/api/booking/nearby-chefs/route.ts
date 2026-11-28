@@ -86,16 +86,22 @@ export async function POST(request: NextRequest) {
       .filter((item): item is NonNullable<typeof item> => item !== null)
       .sort((a, b) => a.distanceKm - b.distanceKm)
       .slice(0, 6)
-      .map(({ row }) => ({
-        id: row.id,
-        name: row.name,
-        profile_picture: row.profile_picture,
-        slug: row.slug,
-        cuisine_style: row.cuisine_style,
-        dish_photos: row.dish_photos,
-        min_guests: row.min_guests,
-        max_guests: row.max_guests,
-      }))
+      .map(({ row }) => {
+        const dishPhotos = Array.isArray(row.dish_photos)
+          ? row.dish_photos
+              .filter((url): url is string => typeof url === 'string' && url.length > 0)
+              .slice(0, 3)
+          : []
+        return {
+          id: row.id,
+          name: row.name,
+          profile_picture: row.profile_picture,
+          slug: row.slug,
+          // Médias utiles aux cartes candidates uniquement (#31)
+          dish_photos: dishPhotos,
+          min_guests: row.min_guests,
+        }
+      })
 
     return NextResponse.json({ chefs: withDistance })
   } catch (e) {
