@@ -1540,29 +1540,22 @@ export default function ChefFormPage() {
                               <p className="mt-2 text-sm font-semibold text-black">{menu.price.toFixed(2)} €</p>
                             )}
                           </div>
-                          <details className="relative">
-                            <summary className="cursor-pointer list-none rounded px-2 py-1 text-[#6B7280] hover:bg-gray-100">⋯</summary>
-                            <div className="absolute right-0 z-10 mt-2 w-32 rounded-[10px] border border-[#EAEAEA] bg-white p-1 shadow-sm">
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  const details = (e.currentTarget.closest('details') as HTMLDetailsElement | null)
-                                  if (details) details.open = false
-                                  startEditMenu(menu)
-                                }}
-                                className="w-full rounded px-2 py-1 text-left text-sm text-[#6B7280] hover:bg-gray-50"
-                              >
-                                Modifier
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => removeMenu(menu.id)}
-                                className="w-full rounded px-2 py-1 text-left text-sm text-red-600 hover:bg-red-50"
-                              >
-                                Supprimer
-                              </button>
-                            </div>
-                          </details>
+                          <div className="flex shrink-0 flex-col gap-1 sm:flex-row">
+                            <button
+                              type="button"
+                              onClick={() => startEditMenu(menu)}
+                              className="inline-flex h-9 items-center justify-center rounded-[8px] border border-[#EAEAEA] bg-white px-3 text-sm font-medium text-[#111111] hover:bg-gray-50"
+                            >
+                              Modifier
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => removeMenu(menu.id)}
+                              className="inline-flex h-9 items-center justify-center rounded-[8px] border border-transparent px-3 text-sm font-medium text-red-600 hover:bg-red-50"
+                            >
+                              Supprimer
+                            </button>
+                          </div>
                         </div>
                       </div>
                     ))}
