@@ -1,17 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
-import { sendEmail, emailLayout, emailSubjects, emailTemplates } from '@/lib/email'
-import { getBaseUrl, generateDecisionToken, hashToken } from '@/lib/utils'
-import { formatDateForDisplay } from '@/lib/dateUtils'
+import { sendEmail, emailLayout } from '@/lib/email'
+import { getBaseUrl } from '@/lib/utils'
 import { getChefInactivityReminderCreatedAtRange } from '@/lib/chefInactivityReminder'
-import { getServiceTypeLabel } from '@/lib/i18n/constants'
 
 /** Prevent static prerendering - must only run when called by Vercel Cron or manual request */
 export const dynamic = 'force-dynamic'
 
 /**
  * Relance unique à J+1 : demandes pending créées hier (Europe/Paris).
- * Email au chef et à contact@guidemytable.fr — pas de relance les jours suivants.
+ * #33 : alerte uniquement à contact@guidemytable.fr — plus d'email chef.
  *
  * Appelé via le cron Vercel quotidien, ou manuellement pour tester.
  */
@@ -195,139 +193,22 @@ export async function GET(request: NextRequest) {
         baseUrl,
       })
 
-      const emailJobs: Promise<void>[] = []
-
-      // Email d'alerte à l'admin
-      emailJobs.push(
-        sendEmail({
-          to: 'contact@guidemytable.fr',
-          subject: `Inactivité d'un chef - ${chefName} n'a pas répondu à ${clientName}`,
-          html: emailHtml,
-        })
-      )
-
-      // Email de relance au chef (si email disponible)
-      if (chef?.email) {
-        const acceptToken = generateDecisionToken()
-        const refuseToken = generateDecisionToken()
-        const acceptTokenHash = await hashToken(acceptToken)
-        const refuseTokenHash = await hashToken(refuseToken)
-
-        const expiresAt = new Date()
-        expiresAt.setDate(expiresAt.getDate() + 7)
-
-        // @ts-expect-error - Supabase type inference issue
-        await supabase.from('decision_tokens').insert([
-          {
-            booking_request_id: booking.id,
-            token_hash: acceptTokenHash,
-            action: 'accept',
-            expires_at: expiresAt.toISOString(),
-          },
-          {
-            booking_request_id: booking.id,
-            token_hash: refuseTokenHash,
-            action: 'refuse',
-            expires_at: expiresAt.toISOString(),
-          },
-        ])
-
-        const acceptUrl = `${baseUrl}/decision?token=${acceptToken}&action=accept`
-        const refuseUrl = `${baseUrl}/decision?token=${refuseToken}&action=refuse`
-
-        const serviceType = booking.service_type || 'repas_domicile'
-        const serviceTypeLabel = getServiceTypeLabel(serviceType, 'fr')
-
-        const bookingDetails: any = {
-          firstName: booking.first_name,
-          lastName: booking.last_name,
-          phone: booking.phone,
-          serviceType,
-          serviceTypeLabel,
-          city: booking.city,
-          postalCode: booking.postal_code,
-          guestsCount: booking.guests_count,
-          childrenCount: booking.children_count || 0,
-          hasAllergies: booking.has_allergies,
-          allergiesDetails: booking.allergies_details || '',
-          notes: booking.notes || '',
-          isDateFlexible: Boolean(booking.is_date_flexible),
-          alternativeDates: Array.isArray(booking.alternative_dates)
-            ? booking.alternative_dates.map((d: string) => formatDateForDisplay(d, 'fr-FR'))
-            : [],
-        }
-
-        if (serviceType === 'repas_domicile') {
-          bookingDetails.bookingDate = booking.booking_date
-            ? formatDateForDisplay(booking.booking_date, 'fr-FR')
-            : null
-          bookingDetails.mealTimeLabel = booking.meal_time === 'dejeuner'
-            ? 'Déjeuner'
-            : booking.meal_time === 'diner'
-              ? 'Dîner'
-              : null
-          bookingDetails.menuName = booking.menus?.name || null
-        } else if (serviceType === 'cours_cuisine') {
-          bookingDetails.bookingDate = booking.booking_date
-            ? formatDateForDisplay(booking.booking_date, 'fr-FR')
-            : null
-          const pricePerPerson = booking.budget ? Number(booking.budget) : null
-          bookingDetails.budgetPerPerson = pricePerPerson
-          bookingDetails.estimatedTotalPrice = pricePerPerson
-            ? pricePerPerson * Number(booking.guests_count || 0)
-            : null
-          bookingDetails.courseTopic = booking.course_topic || null
-        } else if (serviceType === 'mise_en_demeure') {
-          bookingDetails.selectedDates = Array.isArray(booking.selected_dates)
-            ? booking.selected_dates
-            : null
-          const mealOptions = booking.meal_options
-          if (mealOptions && typeof mealOptions === 'object' && !Array.isArray(mealOptions)) {
-            const allOptions = Object.values(mealOptions).flat() as string[]
-            const uniqueOptions = [...new Set(allOptions)]
-            bookingDetails.mealOptionsLabel = uniqueOptions.map(opt =>
-              opt === 'pdj' ? 'Petit-déjeuner' : opt === 'dejeuner' ? 'Déjeuner' : 'Dîner'
-            ).join(', ')
-          } else if (Array.isArray(mealOptions)) {
-            bookingDetails.mealOptionsLabel = mealOptions.map(opt =>
-              opt === 'pdj' ? 'Petit-déjeuner' : opt === 'dejeuner' ? 'Déjeuner' : 'Dîner'
-            ).join(', ')
-          }
-          const pricePerDay = booking.total_price ? Number(booking.total_price) : null
-          const daysCount = Array.isArray(booking.selected_dates) ? booking.selected_dates.length : 0
-          bookingDetails.pricePerDay = pricePerDay
-          bookingDetails.estimatedTotalPrice = pricePerDay
-            ? pricePerDay * daysCount
-            : null
-        }
-
-        emailJobs.push(
-          sendEmail({
-            to: chef.email,
-            subject: emailSubjects.bookingReminderToChef,
-            html: emailTemplates.bookingReminderToChef(
-              chefName,
-              bookingDetails,
-              acceptUrl,
-              refuseUrl,
-              timeElapsedLabel,
-              baseUrl
-            ),
-          })
-        )
-      }
-
-      await Promise.all(emailJobs)
+      // #33 — J+1 : alerte ops uniquement (plus de relance chef)
+      await sendEmail({
+        to: 'contact@guidemytable.fr',
+        subject: `Inactivité d'un chef - ${chefName} n'a pas répondu à ${clientName}`,
+        html: emailHtml,
+      })
     })
 
     // Envoyer tous les emails en parallèle
     await Promise.all(emailPromises)
 
-    console.log(`[check-inactive-bookings] ✅ Sent ${inactiveBookings.length} alert email(s) to contact@guidemytable.fr`)
+    console.log(`[check-inactive-bookings] ✅ Sent ${inactiveBookings.length} ops alert(s) to contact@guidemytable.fr (no chef)`)
 
     return NextResponse.json({
       success: true,
-      message: `Sent ${inactiveBookings.length} alert email(s)`,
+      message: `Sent ${inactiveBookings.length} ops alert email(s) (chef recipients removed #33)`,
       count: inactiveBookings.length,
       bookings: inactiveBookings.map((b: any) => ({
         id: b.id,
