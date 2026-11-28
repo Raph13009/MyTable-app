@@ -34,6 +34,15 @@
     "from": "A partir de",
     "reserve": "Reserver",
     "viewProfile": "Voir le profil",
+    "eventBrief": {
+      "title": "Votre évènement en quelques mots",
+      "when": "Quand",
+      "where": "Où",
+      "wherePlaceholder": "Ville (sans adresse)",
+      "howMany": "Combien",
+      "seeChefs": "Voir les Chefs",
+      "skip": "Passer cette étape"
+    },
     "collapseList": "Replier la liste",
     "viewChef": "Voir {{name}}",
     "fallbackChefName": "Chef",

@@ -34,6 +34,15 @@
     "from": "From",
     "reserve": "Book this chef",
     "viewProfile": "View profile",
+    "eventBrief": {
+      "title": "Your event in a few words",
+      "when": "When",
+      "where": "Where",
+      "wherePlaceholder": "City (no street address)",
+      "howMany": "How many",
+      "seeChefs": "See the Chefs",
+      "skip": "Skip this step"
+    },
     "collapseList": "Collapse list",
     "viewChef": "View {{name}}",
     "fallbackChefName": "Chef",
