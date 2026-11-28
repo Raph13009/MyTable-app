@@ -1,54 +1,29 @@
 # MyTable · Plan Cursor pour la mise à jour fin 2026
 
-Point d’entrée produit : [suivi GitHub #42](https://github.com/Raph13009/MyTable-app/issues/42). Les issues donnent les critères de validation, les pages du PDF annoté et les références au code. La maquette HTML est liée dans #32. Si une référence visuelle est inaccessible, signaler la page manquante et demander sa capture avant de figer le rendu.
+## Mode autonome
 
-## Réserver les tickets avec GitHub Issues
+Le [suivi GitHub #42](https://github.com/Raph13009/MyTable-app/issues/42) est la liste de référence. En mode **AUTO**, lancer une seule session coordinatrice pour le reste du chantier. Elle prend en charge le prochain ticket disponible, le livre dans `end-2026`, puis recommence jusqu’à épuiser les tâches réalisables. Elle intègre les PR conformes dans `end-2026` sans validation manuelle intermédiaire. Raphaël fait une recette groupée à la fin et décide de la fusion dans `main` et de la mise en production.
 
-Raphaël distribue les tickets depuis #42. Un agent reçoit **un numéro explicite** et vérifie la réservation sur l’issue avant de coder. Les agents ne piochent pas dans la liste et ne se répartissent pas le travail entre eux. Cette règle évite que deux sessions Cursor qui utilisent le même compte GitHub se déclarent propriétaires en même temps. Un assignee GitHub peut être ajouté pour le suivi humain, mais la réservation identifie la session Cursor.
+1. Relire `AGENTS.md`, #42, les issues, les réservations et les PR ouvertes ou fusionnées, puis synchroniser `origin/end-2026`. Vérifier #24, #32 et #27 à partir de leurs PR intégrées. Les reprendre uniquement si une vérification révèle un écart concret.
+2. Prendre uniquement les tickets libres. Poster `RÉSERVÉ · Cursor AUTO · <branche>` avant de modifier le code. Respecter toute réservation active de Cursor B ou d’une autre session. En cas de doute sur la propriété, passer au prochain ticket et demander à Raphaël. Pour lancer plusieurs sessions, Raphaël alloue à chacune des numéros distincts à l’avance et séquence les zones de code partagées. Une seule session gère la file AUTO.
+3. Prendre les dépendances dans l’ordre du #42. Le tunnel individuel #30 précède #31, #29 et #35. Aligner #34 et #37 sur les délais réels, puis exercer ensemble #21, #33 et les parcours d’attribution. #39 se valide sur les deux tunnels. Si une pièce ou une décision bloque un ticket, continuer sur toute autre tâche indépendante.
+4. Pour chaque issue, confronter les critères aux sources et au code actuel. Ouvrir effectivement les maquettes et rendre les pages annotées pertinentes pour lire les flèches. Vérifier l’accès aux sources avant de coder le rendu. Le lien Library peut demander un accès que Cursor n’a pas. Dans ce cas, demander le fichier ou les pages exactes à Raphaël. Les exemples statiques de la maquette cèdent devant les décisions produit explicites.
+5. Si une source obligatoire manque, si les flèches restent ambiguës ou si les références se contredisent, poster `BLOQUÉ` avec le fichier/page, l’écart, la question précise et les conséquences des options. Ne pas inventer de maquette, de texte, de règle métier ou de validation. Garder les questions regroupées dans #42 et demander directement à Raphaël s’il faut trancher. Si seul un sous-ensemble est indépendant, le déclarer comme tel et garder le reste ouvert. Décider en autonomie les détails techniques réversibles qui ne changent pas le résultat produit.
+6. Une fois les vérifications passées, pousser une branche par ticket et ouvrir une PR `Refs #XX` vers `end-2026`. Relire le diff et vérifier les checks requis dans GitHub. Corriger et relancer les vérifications en cas d’échec lié au ticket. Une fois la PR conforme, la fusionner dans `end-2026`. Si un contrôle requis, une protection de branche, une dépendance ou une preuve manquante empêche la fusion, laisser la PR ouverte avec le détail et avancer ailleurs.
 
-1. Raphaël vérifie que l’issue n’a ni réservation active ni branche/PR en cours, puis poste `RÉSERVÉ · Cursor A · mytable-2026/issue-27-cartes · 28/11` dans l’issue **avant** de lancer la session. Les commentaires servent de registre. Un même agent peut recevoir le ticket suivant après livraison ou libération du précédent.
-2. L’agent relit l’issue et la dernière réservation. Si elle vise une autre session, si une PR existe déjà ou si l’état est ambigu, il s’arrête et demande à Raphaël de trancher.
-3. L’agent signale `BLOQUÉ` ou `À RECETTER` dans l’issue, ou renvoie le texte à Raphaël s’il n’a pas les droits GitHub. La réservation reste active pendant la recette et les corrections.
-4. Pour reprendre une tâche, Raphaël poste `LIBÉRÉ` après avoir arrêté l’ancienne session et indique la branche/PR à reprendre, puis inscrit la nouvelle réservation. Une ancienne date ne libère pas automatiquement un ticket.
-5. Après fusion dans `end-2026`, ajouter `INTÉGRÉ · PR #…`. Garder les issues ouvertes jusqu’à la recette globale et l’intégration dans `main`. Utiliser `Refs #27` dans les PR de tickets et fermer les issues depuis la PR finale ou à la livraison.
+## Vérifications avant intégration
 
-## Branches, revue et fusion
+- Pour chaque critère d’acceptation, indiquer dans la PR la preuve correspondante et le résultat réel. Distinguer vérifié, échec, non applicable et non vérifiable. Ne jamais déclarer réussi un test non exécuté. Exécuter lint et les tests pertinents selon `AGENTS.md`. Pour les chantiers transverses, lancer également les vérifications globales pertinentes et le build. Comparer à la base les échecs préexistants.
+- Tester par le vrai point d’entrée. Pour l’UI, comparer au PDF ou à la maquette avec captures desktop/mobile et contrôler FR/EN. Pour les formulaires, couvrir saisie, validation, retour et double soumission. Pour les changements serveur, couvrir autorisations, historique, délais, retries et concurrence selon le ticket. Vérifier que les cas d’erreur ne laissent pas d’état partiel.
+- Utiliser environnement local ou préprod et données de test. Pour e-mails, WhatsApp, Stripe, cron et migrations, utiliser les dispositifs de test ou les simulacres adaptés. Garder les opérations de production, la bascule WordPress et la publication GA4/GTM pour la livraison approuvée. Documenter précisément les étapes externes à effectuer et la preuve disponible.
+- Si le résultat attendu d’un critère essentiel est impossible à vérifier, le ticket reste à valider. Un obstacle d’environnement se diagnostique et se retente sans contourner les contrôles du dépôt.
 
-- Base commune : `end-2026`, créée depuis `main`. Une branche par issue sous `mytable-2026/`. Exemple pour #27 : **`mytable-2026/issue-27-cartes`**. Reprendre ce nom dans la réservation.
-- Chaque agent travaille dans sa propre session distante ou dans un worktree distinct. Démarrer depuis `origin/end-2026` à jour. En local, par exemple :
+## Branches et suivi
 
-  ```bash
-  git fetch origin
-  git worktree add -b mytable-2026/issue-27-cartes ../mytable-issue-27 origin/end-2026
-  ```
+- Partir de `origin/end-2026` à jour. Créer une branche `mytable-2026/issue-XX-sujet` par ticket, dans un worktree propre ou un environnement Cursor isolé. Intégrer par PR. Préserver les changements des autres sessions.
+- En mode manuel, demander le feu vert avant la fusion. En mode AUTO, appliquer les critères de fusion ci-dessus. Une preview peut partir d’une PR brouillon.
+- Après confirmation GitHub **Merged**, supprimer la branche du ticket si elle ne contient aucun travail à récupérer et si GitHub ne l’a pas déjà supprimée. Retirer le worktree propre et nettoyer la branche locale. Conserver les branches des PR non fusionnées. Poster `INTÉGRÉ · PR #…` et mettre à jour #42. Garder les tickets ouverts jusqu’à la livraison dans `main`.
 
-- Avant de modifier les fichiers, indiquer les zones touchées et les dépendances. Suivre `AGENTS.md` pour l’environnement et les tests ciblés. Si deux tickets touchent la même logique, les mettre en séquence. Signaler les blocages fonctionnels dans l’issue avec les options et leurs conséquences.
-- Avant le feu vert produit, remettre le bloc de recette ci-dessous avec une démo locale, des captures ou une vidéo. Si Raphaël a besoin d’une preview hébergée, pousser uniquement la branche du ticket et ouvrir une PR brouillon vers `end-2026`.
-- Après le feu vert de Raphaël, pousser la branche du ticket et ouvrir ou actualiser la PR vers `end-2026`. Raphaël valide la fusion. Les agents ne poussent pas directement sur `end-2026` ou `main`. Après une fusion qui touche leur périmètre, les agents concernés récupèrent la nouvelle base et rejouent leurs vérifications.
-- Après la fusion de la PR dans `end-2026`, vérifier que GitHub affiche **Merged** et que la branche du ticket ne contient aucun travail restant. Supprimer alors la branche distante du ticket avec **Delete branch** si GitHub ne l’a pas déjà supprimée. Raphaël peut le faire au moment du merge. Si l’agent s’en charge, il attend la confirmation du merge. La PR fusionnée reste consultable.
-- En local, retirer le worktree du ticket s’il est propre, puis supprimer sa branche locale. Si un squash merge empêche Git de reconnaître la branche comme fusionnée, vérifier le contenu de la PR et l’absence de commits hors PR avant toute suppression forcée. Garder la branche si la PR a été fermée sans fusion ou si du travail reste à récupérer.
-- Poster `INTÉGRÉ · PR #…` sur l’issue après la fusion. L’issue reste ouverte jusqu’à la recette globale et la livraison dans `main`. Démarrer le ticket suivant sur une nouvelle branche depuis `origin/end-2026` à jour.
-- En fin de mission, ouvrir une PR unique de `end-2026` vers `main`. Vérifier en préprod les parcours du #42 et l’ordre migrations, déploiement, cron, templates et bascule WordPress/GA4. Simuler les envois email/WhatsApp et le paiement. Garder les destinataires réels et Stripe production hors des essais.
+## Remise finale à Raphaël
 
-## Démarrer avec deux agents
-
-| Session | Premier ticket | Suite proposée |
-| --- | --- | --- |
-| Cursor A | #24 · édition des exemples de menus dans l’admin | #32 · fiche chef, puis #27 · cartes |
-| Cursor B | #30 · tunnel individuel à quatre étapes | #31 · sélection des chefs annexes, puis #29 · préremplissage carte |
-| Cursor C, si utile | #41 · performance de la messagerie admin | Attendre avant de prendre #21, qui peut toucher les mêmes surfaces |
-
-Pour #30, utiliser l’étape 3 existante comme point d’intégration et convenir de son interface avec #31. Planifier ensuite #34 → #37 côté délai et attribution, #30 → #35 côté formulaires, puis la recette croisée avec #21 et #33. Répartir ces tickets après avoir vérifié leurs points communs dans `bookings`, la décision, la messagerie et les templates. #39 se valide sur les deux tunnels. Appliquer FR/EN dans chaque ticket concerné et utiliser #40 pour vérifier le passage WordPress → app et les notifications. Attendre les arbitrages consignés dans #42 avant d’activer les comportements concernés.
-
-## Format de remise pour chaque agent
-
-```text
-Issue #XX · branche · état
-Ce qui a changé
-Ce que Raph doit checker (3 à 5 scénarios, résultat attendu pour chacun)
-Démonstration (preview, captures ou instructions de test)
-Vérifications techniques effectuées et limites
-Décisions encore nécessaires et dépendances
-```
-
-Prompt de départ : « Lis `PLAN_END_2026.md`, `AGENTS.md` et l’issue #XX. Tu es Cursor A. Vérifie que la dernière réservation sur l’issue correspond à ta session et travaille uniquement sur ce ticket, dans ta branche depuis `origin/end-2026`. Fournis la remise de recette produit avant toute fusion. »
+Quand tous les tickets réalisables sont intégrés, rejouer la recette du #42 sur `end-2026` et ouvrir une PR brouillon vers `main` pour revue. Fournir le tableau tickets/PR/statuts, les tests et leurs résultats, les preuves visuelles, les questions encore ouvertes et les étapes de mise en production. Ajouter une courte checklist de recette produit dans l’ordre des parcours, avec les résultats attendus. Si des tickets restent bloqués, les nommer explicitement et laisser la PR brouillon. La fusion dans `main` et le déploiement attendent le feu vert de Raphaël.
