@@ -187,6 +187,8 @@
       "adults": "adultes",
       "child": "enfant",
       "children": "enfants",
+      "guest": "convive",
+      "guestsUnit": "convives",
       "dayUnit": "jour",
       "daysUnit": "jours"
     },
@@ -241,6 +243,11 @@
     "hasAllergies": "Avez-vous des allergies alimentaires ?",
     "allergiesDetails": "Précisez vos allergies",
     "notes": "Notes (optionnel)",
+    "finalizeTitle": "Finalisez votre réservation",
+    "finalizeHelp": "Exclusivement pour échanger avec votre Chef",
+    "chefNoteLabel": "Un mot pour votre Chef ?",
+    "chefNotePlaceholder": "Allergies, régimes alimentaires ou toute autre demande particulière…",
+    "annexStepEmpty": "Aucun chef annexé disponible autour de votre adresse pour le moment. Vous pourrez continuer.",
     "additionalInfo": "Informations complémentaires",
     "recommendedNearbyChefsTitle": "Maximisez vos chances d'avoir un chef disponible",
     "recommendedNearbyChefsDescriptionPart1": "Si votre Chef est indisponible, nous transmettrons votre demande aux autres Chefs que vous aurez sélectionnés. ",
@@ -327,6 +334,7 @@
       "serviceDetails": "Détails prestation",
       "additionalInfo": "Infos complémentaires",
       "personalInfo": "Infos perso",
+      "finalize": "Finalisation",
       "account": "Mon compte"
     },
     "account": {

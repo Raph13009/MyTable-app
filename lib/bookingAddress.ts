@@ -53,16 +53,16 @@ export function resolveBookingAddress(fd: {
   fullAddress: string
 }): BookingAddressFields | null {
   const cleanPostal = fd.postalCode.replace(/\s/g, '')
-  const structuredOk =
-    /^\d{5}$/.test(cleanPostal) &&
-    fd.city.trim().length >= 2 &&
-    fd.fullAddress.trim().length >= 4
+  const city = fd.city.trim()
 
-  if (structuredOk) {
+  // Ville + CP suffisent (adresse précise optionnelle — précisée ensuite en messagerie).
+  if (/^\d{5}$/.test(cleanPostal) && city.length >= 2) {
+    const precise = fd.fullAddress.trim()
+    const synthesized = `${city} ${cleanPostal}`
     return {
-      city: normalizeFrenchCity(fd.city.trim(), cleanPostal),
+      city: normalizeFrenchCity(city, cleanPostal),
       postalCode: cleanPostal,
-      fullAddress: fd.fullAddress.trim(),
+      fullAddress: precise.length >= 4 ? precise : synthesized,
     }
   }
 

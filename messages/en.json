@@ -187,6 +187,8 @@
       "adults": "adults",
       "child": "child",
       "children": "children",
+      "guest": "guest",
+      "guestsUnit": "guests",
       "dayUnit": "day",
       "daysUnit": "days"
     },
@@ -241,6 +243,11 @@
     "hasAllergies": "Do you have any food allergies?",
     "allergiesDetails": "Specify your allergies",
     "notes": "Notes (optional)",
+    "finalizeTitle": "Finalize your booking",
+    "finalizeHelp": "Exclusively to exchange with your Chef",
+    "chefNoteLabel": "A note for your Chef?",
+    "chefNotePlaceholder": "Allergies, dietary requirements or any other special request…",
+    "annexStepEmpty": "No nearby backup chefs available for your address right now. You can continue.",
     "additionalInfo": "Additional information",
     "recommendedNearbyChefsTitle": "Maximize your chances of having an available chef",
     "recommendedNearbyChefsDescriptionPart1": "If your Chef is unavailable, we will forward your request to the other Chefs you have selected. ",
@@ -327,6 +334,7 @@
       "serviceDetails": "Service details",
       "additionalInfo": "Additional info",
       "personalInfo": "Personal info",
+      "finalize": "Finalize",
       "account": "My account"
     },
     "account": {

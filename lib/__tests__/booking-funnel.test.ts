@@ -28,8 +28,8 @@ describe('booking funnel helpers', () => {
     assert.equal(getBookingStepName(1), 'service_type')
     assert.equal(getBookingStepName(2), 'service_details')
     assert.equal(getBookingStepName(3), 'additional_info')
-    assert.equal(getBookingStepName(4), 'personal_info')
-    assert.equal(getBookingStepName(5), 'account')
+    assert.equal(getBookingStepName(4), 'finalize')
+    assert.equal(getBookingStepName(5), null)
     assert.equal(getBookingStepName(99), null)
   })
 

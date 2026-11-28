@@ -471,7 +471,7 @@ export default function BookingForm({ chef, chefName, menus }: BookingFormProps)
     setIsGuestsTotalAnimating(true)
     const timer = setTimeout(() => setIsGuestsTotalAnimating(false), 150)
     return () => clearTimeout(timer)
-  }, [formData.guestsCount, formData.childrenCount])
+  }, [formData.guestsCount])
 
   // Pour le portal
   useEffect(() => {
@@ -660,16 +660,6 @@ export default function BookingForm({ chef, chefName, menus }: BookingFormProps)
       newErrors.guestsCount = t('booking.errors.guestsCountMin')
       missingFields.push('Nombre de convives')
     }
-    
-    // Validation du nombre d'enfants
-    const guestsCount = parseInt(formData.guestsCount) || 0
-    const childrenCount = parseInt(formData.childrenCount) || 0
-    if (childrenCount < 0) {
-      newErrors.childrenCount = 'Le nombre d\'enfants ne peut pas être négatif'
-    }
-    if (childrenCount > guestsCount) {
-      newErrors.childrenCount = t('booking.errors.childrenCountMax')
-    }
 
     if (formData.serviceType === 'repas_domicile') {
       if (!formData.bookingDate) {
@@ -746,11 +736,6 @@ export default function BookingForm({ chef, chefName, menus }: BookingFormProps)
     const newErrors: Record<string, string> = {}
     const missingFields: string[] = []
 
-    if (formData.serviceType === 'repas_domicile' && formData.hasAllergies && !formData.allergiesDetails.trim()) {
-      newErrors.allergiesDetails = t('booking.errors.allergiesDetailsRequired')
-      missingFields.push('Détails des allergies')
-    }
-
     if (formData.shareWithNearbyChefs) {
       if (!clientMapCoords) {
         newErrors.nearbyChefIds =
@@ -807,7 +792,7 @@ export default function BookingForm({ chef, chefName, menus }: BookingFormProps)
     }
     setErrors(prev => ({ ...prev, ...newErrors }))
     const fields = Object.keys(newErrors)
-    if (fields.length > 0) trackStepValidationFailure(5, fields)
+    if (fields.length > 0) trackStepValidationFailure(4, fields)
     return fields.length === 0
   }
 
@@ -868,12 +853,16 @@ export default function BookingForm({ chef, chefName, menus }: BookingFormProps)
       if (gate === 'wait') {
         return
       }
-      trackBookingStepCompleted({ step_number: 4, ...funnelMeta })
       if (gate === 'account_step') {
-        setCurrentPage(5)
-        return
+        if (!validatePage5()) {
+          return
+        }
+        if (isLoginMode) {
+          // Login uses dedicated button on step 4
+          return
+        }
       }
-      // Logged in: submit directly
+      trackBookingStepCompleted({ step_number: 4, ...funnelMeta })
       handleSubmit(e)
       return
     }
@@ -944,18 +933,18 @@ export default function BookingForm({ chef, chefName, menus }: BookingFormProps)
       return
     }
 
-    // Unauthenticated users must complete account step (sign up or sign in) first
+    // Unauthenticated users must complete account fields on step 4 (sign up or sign in) first
     if (!effectiveUser) {
       if (resolveBookingAuthGate({ userLoading, currentUser: null }) === 'wait') {
         return
       }
       if (!validatePage5()) {
-        setCurrentPage(5)
+        setCurrentPage(4)
         return
       }
       if (isLoginMode) {
         // Login is handled by handleLogin (establishes session, then calls handleSubmit)
-        setCurrentPage(5)
+        setCurrentPage(4)
         return
       }
 
@@ -977,11 +966,11 @@ export default function BookingForm({ chef, chefName, menus }: BookingFormProps)
             setAccountError(t('booking.errors.emailExists'))
             setIsLoginMode(true)
             setLoginEmail(email)
-            setCurrentPage(5)
+            setCurrentPage(4)
             return
           }
           setAccountError(registerData.message || registerData.error || t('booking.errors.genericError'))
-          setCurrentPage(5)
+          setCurrentPage(4)
           return
         }
 
@@ -997,7 +986,7 @@ export default function BookingForm({ chef, chefName, menus }: BookingFormProps)
           )
           setIsLoginMode(true)
           setLoginEmail(email)
-          setCurrentPage(5)
+          setCurrentPage(4)
           return
         }
 
@@ -1006,7 +995,7 @@ export default function BookingForm({ chef, chefName, menus }: BookingFormProps)
       } catch (err) {
         const message = err instanceof Error ? err.message : t('booking.errors.genericError')
         setAccountError(message)
-        setCurrentPage(5)
+        setCurrentPage(4)
         return
       } finally {
         setLoading(false)
@@ -1018,7 +1007,7 @@ export default function BookingForm({ chef, chefName, menus }: BookingFormProps)
       currentUser: effectiveUser,
     })
     if (!authGate.ok) {
-      setCurrentPage(5)
+      setCurrentPage(4)
       return
     }
 
@@ -1107,6 +1096,9 @@ export default function BookingForm({ chef, chefName, menus }: BookingFormProps)
       const requestBody: Record<string, any> = {
         chefId: chef.id,
         ...bookingData,
+        childrenCount: '0',
+        hasAllergies: false,
+        allergiesDetails: '',
         eventAddress: formData.eventAddress,
         periodDays,
         budget,
@@ -1152,7 +1144,7 @@ export default function BookingForm({ chef, chefName, menus }: BookingFormProps)
         if (response.status === 401 || data.error === 'unauthorized') {
           setAccountError(data.message || t('booking.errors.genericError'))
           setCurrentUser(null)
-          setCurrentPage(5)
+          setCurrentPage(4)
           setLoading(false)
           submitGuardRef.current.finish()
           return
@@ -1190,12 +1182,7 @@ export default function BookingForm({ chef, chefName, menus }: BookingFormProps)
         service_type: formData.serviceType,
       })
 
-      if (
-        currentPage === 5 ||
-        shouldShowAccountStep({ userLoading, currentUser })
-      ) {
-        trackBookingStepCompleted({ step_number: 5, ...funnelMeta })
-      }
+      trackBookingStepCompleted({ step_number: 4, ...funnelMeta })
       trackBookingCompleted({
         ...funnelMeta,
         service_type: formData.serviceType || undefined,
@@ -1256,7 +1243,7 @@ export default function BookingForm({ chef, chefName, menus }: BookingFormProps)
     if (!loginPassword) loginErrors.loginPassword = t('booking.errors.passwordRequired')
     if (Object.keys(loginErrors).length > 0) {
       setErrors(prev => ({ ...prev, ...loginErrors }))
-      trackStepValidationFailure(5, Object.keys(loginErrors))
+      trackStepValidationFailure(4, Object.keys(loginErrors))
       return
     }
     setLoginLoading(true)
@@ -1279,10 +1266,6 @@ export default function BookingForm({ chef, chefName, menus }: BookingFormProps)
     }
   }
 
-  const menuOptions = menus.map(menu => ({
-    value: menu.id,
-    label: `${menu.name}${menu.price ? ` - ${menu.price}€` : ''}`,
-  }))
   const cookingClassBudgetOptions = [
     { value: '50', label: '50€/participant' },
     { value: '60', label: '60€/participant' },
@@ -1336,18 +1319,10 @@ export default function BookingForm({ chef, chefName, menus }: BookingFormProps)
   const renderRecap = () => {
     const dateLocale = locale === 'en' ? 'en-US' : 'fr-FR'
     const totalGuests = Math.max(1, parseInt(formData.guestsCount, 10) || 1)
-    const children = Math.max(0, parseInt(formData.childrenCount, 10) || 0)
-    const adults = Math.max(0, totalGuests - children)
-
-    // Convives : "4 adultes, 1 enfant"
-    const guestsParts: string[] = []
-    if (adults > 0) {
-      guestsParts.push(`${adults} ${adults > 1 ? t('booking.recap.adults') : t('booking.recap.adult')}`)
-    }
-    if (children > 0) {
-      guestsParts.push(`${children} ${children > 1 ? t('booking.recap.children') : t('booking.recap.child')}`)
-    }
-    const guestsLabel = guestsParts.join(', ') || '—'
+    const guestsLabel =
+      totalGuests === 1
+        ? `1 ${t('booking.recap.guest')}`
+        : `${totalGuests} ${t('booking.recap.guestsUnit')}`
 
     // Date(s) selon le type de service
     const toBeChosen = t('booking.recap.toBeChosen')
@@ -1432,11 +1407,10 @@ export default function BookingForm({ chef, chefName, menus }: BookingFormProps)
     t('booking.formStepper.serviceType'),
     t('booking.formStepper.serviceDetails'),
     t('booking.formStepper.additionalInfo'),
-    t('booking.formStepper.personalInfo'),
-    ...(needsAccountStep ? [t('booking.formStepper.account')] : []),
+    t('booking.formStepper.finalize'),
   ]
-  const totalSteps = stepLabels.length
-  const lastPage = totalSteps
+  const totalSteps = 4
+  const lastPage = 4
 
   const goToStep = (targetStep: number) => {
     if (targetStep < 1 || targetStep > totalSteps) return
@@ -1501,90 +1475,48 @@ export default function BookingForm({ chef, chefName, menus }: BookingFormProps)
   const renderGuestsModule = () => {
     const MAX_TOTAL_GUESTS = 60
     const totalGuestsRaw = parseInt(formData.guestsCount, 10)
-    const childrenRaw = parseInt(formData.childrenCount, 10)
     const totalGuests = Number.isFinite(totalGuestsRaw) ? Math.max(1, totalGuestsRaw) : 1
-    const children = Number.isFinite(childrenRaw) ? Math.max(0, childrenRaw) : 0
-    const adults = Math.max(1, totalGuests - children)
 
-    const updateComposition = (nextAdults: number, nextChildren: number) => {
-      const safeAdults = Math.max(1, nextAdults)
-      const safeChildren = Math.max(0, nextChildren)
-      const nextTotal = safeAdults + safeChildren
-      if (nextTotal > MAX_TOTAL_GUESTS) return
+    const updateGuests = (next: number) => {
+      const safe = Math.min(MAX_TOTAL_GUESTS, Math.max(1, next))
       setFormData((prev) => ({
         ...prev,
-        guestsCount: String(nextTotal),
-        childrenCount: String(safeChildren),
+        guestsCount: String(safe),
+        childrenCount: '0',
       }))
     }
 
     return (
-      <div className="rounded-2xl border border-[#EAEAEA] bg-white p-5 sm:p-5.5 space-y-5">
-        <p className="text-sm font-semibold text-black">{t('booking.guests')} *</p>
-
-        <div className="space-y-3.5">
-          <div className="flex items-center justify-between">
-            <span className="text-[15px] text-[#111111]">{t('booking.adults')}</span>
-            <div className="flex items-center gap-3">
-              <button
-                type="button"
-                onClick={() => updateComposition(adults - 1, children)}
-                className="h-9 w-9 rounded-full border border-[#EAEAEA] bg-white text-[#111111] hover:bg-gray-50 active:scale-95 transition-all duration-150"
-                aria-label="Réduire adultes"
-              >
-                -
-              </button>
-              <span className="min-w-[20px] text-center text-base font-medium text-black">{adults}</span>
-              <button
-                type="button"
-                onClick={() => updateComposition(adults + 1, children)}
-                className="h-9 w-9 rounded-full border border-[#EAEAEA] bg-white text-[#111111] hover:bg-gray-50 active:scale-95 transition-all duration-150"
-                aria-label="Augmenter adultes"
-              >
-                +
-              </button>
-            </div>
-          </div>
-
-          <div className="flex items-center justify-between">
-            <span className="text-[15px] text-[#111111]">{t('booking.children')}</span>
-            <div className="flex items-center gap-3">
-              <button
-                type="button"
-                onClick={() => updateComposition(adults, children - 1)}
-                className="h-9 w-9 rounded-full border border-[#EAEAEA] bg-white text-[#111111] hover:bg-gray-50 active:scale-95 transition-all duration-150"
-                aria-label="Réduire enfants"
-              >
-                -
-              </button>
-              <span className="min-w-[20px] text-center text-base font-medium text-black">{children}</span>
-              <button
-                type="button"
-                onClick={() => updateComposition(adults, children + 1)}
-                className="h-9 w-9 rounded-full border border-[#EAEAEA] bg-white text-[#111111] hover:bg-gray-50 active:scale-95 transition-all duration-150"
-                aria-label="Augmenter enfants"
-              >
-                +
-              </button>
-            </div>
+      <div className="rounded-2xl border border-[#EAEAEA] bg-white p-5 sm:p-5.5 space-y-4">
+        <div className="flex items-center justify-between gap-4">
+          <p className="text-sm font-semibold text-black">{t('booking.guests')} *</p>
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => updateGuests(totalGuests - 1)}
+              className="h-9 w-9 rounded-full border border-[#EAEAEA] bg-white text-[#111111] hover:bg-gray-50 active:scale-95 transition-all duration-150"
+              aria-label={t('booking.decrease')}
+            >
+              -
+            </button>
+            <span
+              className={`min-w-[28px] text-center text-base font-semibold text-black transition-all duration-150 ${
+                isGuestsTotalAnimating ? 'scale-[1.05]' : 'scale-100'
+              }`}
+            >
+              {totalGuests}
+            </span>
+            <button
+              type="button"
+              onClick={() => updateGuests(totalGuests + 1)}
+              className="h-9 w-9 rounded-full border border-[#EAEAEA] bg-white text-[#111111] hover:bg-gray-50 active:scale-95 transition-all duration-150"
+              aria-label={t('booking.increase')}
+            >
+              +
+            </button>
           </div>
         </div>
-
-        <div
-          className={`flex items-center justify-between border-t border-[#EAEAEA] pt-3 leading-none transition-all duration-150 ease-out ${
-            isGuestsTotalAnimating ? 'scale-[1.01] opacity-90' : 'scale-100 opacity-100'
-          }`}
-        >
-          <p className="text-sm text-[#6B7280]">{t('booking.totalGuestsCompactLabel')}</p>
-          <p className="text-base font-semibold text-black">{totalGuests}</p>
-        </div>
-
-        {(errors.guestsCount || errors.childrenCount) && (
-          <div className="space-y-1">
-            {errors.guestsCount && <p className="text-sm text-red-500">{errors.guestsCount}</p>}
-            {errors.childrenCount && <p className="text-sm text-red-500">{errors.childrenCount}</p>}
-          </div>
-        )}
+        {errors.guestsCount && <p className="text-sm text-red-500">{errors.guestsCount}</p>}
       </div>
     )
   }
@@ -1791,7 +1723,7 @@ export default function BookingForm({ chef, chefName, menus }: BookingFormProps)
     )
   }
 
-  // Pages 2, 3, 4, 5
+  // Pages 2, 3, 4
   return (
     <form onSubmit={currentPage === lastPage ? handleSubmit : handleNext} className="space-y-4 min-h-[70vh] flex flex-col">
       {renderStepper()}
@@ -1816,18 +1748,41 @@ export default function BookingForm({ chef, chefName, menus }: BookingFormProps)
                   className="w-full min-w-0 max-w-full py-2.5 sm:py-3 md:py-2"
                 />
               </div>
-              <Select
-                label={`${t('booking.mealTime')} *`}
-                name="mealTime"
-                value={formData.mealTime}
-                onChange={handleChange}
-                options={[
-                  { value: 'dejeuner', label: t('booking.mealTimeLunch') },
-                  { value: 'diner', label: t('booking.mealTimeDinner') }
-                ]}
-                error={errors.mealTime}
-                className="py-2.5 sm:py-3 md:py-2"
-              />
+              <div className="w-full">
+                <p className="mb-2 text-sm font-medium text-neutral-800">{t('booking.mealTime')} *</p>
+                <div className="grid grid-cols-2 gap-3">
+                  {[
+                    { value: 'dejeuner', label: t('booking.mealTimeLunch') },
+                    { value: 'diner', label: t('booking.mealTimeDinner') },
+                  ].map((option) => {
+                    const selected = formData.mealTime === option.value
+                    return (
+                      <button
+                        key={option.value}
+                        type="button"
+                        onClick={() => {
+                          setFormData((prev) => ({ ...prev, mealTime: option.value }))
+                          setErrors((prev) => {
+                            if (!prev.mealTime) return prev
+                            const next = { ...prev }
+                            delete next.mealTime
+                            return next
+                          })
+                        }}
+                        className={`rounded-xl border px-4 py-3.5 text-left transition-all duration-150 ${
+                          selected
+                            ? 'border-[#FBCF03] bg-[#FBCF03]/15 shadow-sm'
+                            : 'border-neutral-200 bg-white hover:border-[#FBCF03]/50'
+                        }`}
+                        aria-pressed={selected}
+                      >
+                        <span className="block text-[15px] font-semibold text-neutral-900">{option.label}</span>
+                      </button>
+                    )
+                  })}
+                </div>
+                {errors.mealTime && <p className="mt-1.5 text-sm text-red-500">{errors.mealTime}</p>}
+              </div>
             </div>
 
             {renderDateFlexibility()}
@@ -1837,15 +1792,32 @@ export default function BookingForm({ chef, chefName, menus }: BookingFormProps)
             {renderEventAddressField('py-2.5 sm:py-3 md:py-2')}
 
             {menus.length > 0 && (
-              <div className="w-full">
-                <Select
-                  label={t('booking.menu')}
-                  name="menuId"
-                  value={formData.menuId}
-                  onChange={handleChange}
-                  options={menuOptions}
-                  className="py-2.5 sm:py-3 md:py-2 focus:border-[#FBCF03] focus:ring-[#FBCF03]/40"
-                />
+              <div className="w-full space-y-2">
+                <p className="text-sm font-medium text-neutral-800">{t('booking.menu')}</p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {menus.map((menu) => {
+                    const selected = formData.menuId === menu.id
+                    const priceLabel = menu.price ? `${Number(menu.price).toFixed(0)}€` : null
+                    return (
+                      <button
+                        key={menu.id}
+                        type="button"
+                        onClick={() => setFormData((prev) => ({ ...prev, menuId: menu.id }))}
+                        className={`rounded-xl border px-4 py-3.5 text-left transition-all duration-150 ${
+                          selected
+                            ? 'border-[#FBCF03] bg-[#FBCF03]/15 shadow-sm'
+                            : 'border-neutral-200 bg-white hover:border-[#FBCF03]/50'
+                        }`}
+                        aria-pressed={selected}
+                      >
+                        <span className="block text-[15px] font-semibold text-neutral-900">{menu.name}</span>
+                        {priceLabel && (
+                          <span className="mt-1 block text-sm text-neutral-600">{priceLabel}</span>
+                        )}
+                      </button>
+                    )
+                  })}
+                </div>
               </div>
             )}
           </>
@@ -2071,36 +2043,8 @@ export default function BookingForm({ chef, chefName, menus }: BookingFormProps)
       {currentPage === 3 && (
       <div className={`px-1 sm:px-2 space-y-5 sm:space-y-6 flex-1 transition-all duration-200 ease-out ${isStepVisible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-1'}`}>
         <h2 className="text-xl sm:text-2xl font-semibold tracking-[0.01em] text-neutral-900">{t('booking.additionalInfo')}</h2>
-        
-        {formData.serviceType === 'repas_domicile' && (
-          <div className="pt-1">
-            <label className="inline-flex items-center gap-3 cursor-pointer">
-              <input
-                type="checkbox"
-                name="hasAllergies"
-                checked={formData.hasAllergies}
-                onChange={handleChange}
-                className="h-5 w-5 rounded-md border border-neutral-300 accent-[#FBCF03] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FBCF03]/40 focus-visible:ring-offset-1"
-              />
-              <span className="text-sm font-medium text-neutral-800">{t('booking.hasAllergies')}</span>
-            </label>
-          </div>
-        )}
 
-        {formData.serviceType === 'repas_domicile' && formData.hasAllergies && (
-          <Textarea
-            label={`${t('booking.allergiesDetails')} *`}
-            name="allergiesDetails"
-            value={formData.allergiesDetails}
-            onChange={handleChange}
-            error={errors.allergiesDetails}
-            rows={3}
-            required={formData.hasAllergies}
-            className="rounded-xl border border-neutral-200 bg-white px-4 py-3.5 focus:border-[#FBCF03] focus:ring-2 focus:ring-[#FBCF03]/20"
-          />
-        )}
-
-        {(resolvedNearbyChefs.length > 0 || nearbyChefsLoading) && (
+        {(resolvedNearbyChefs.length > 0 || nearbyChefsLoading) ? (
           <div className="space-y-4">
             <label
               htmlFor="share-nearby-chefs"
@@ -2189,23 +2133,19 @@ export default function BookingForm({ chef, chefName, menus }: BookingFormProps)
               </div>
             )}
           </div>
+        ) : (
+          <p className="text-sm text-neutral-600">{t('booking.annexStepEmpty')}</p>
         )}
-
-        <Textarea
-          label={t('booking.notes')}
-          name="notes"
-          value={formData.notes}
-          onChange={handleChange}
-          rows={4}
-          placeholder={t('booking.notesPlaceholder')}
-          className="rounded-xl border border-neutral-300 bg-white px-4 py-3 md:py-2.5 text-[15px] placeholder:text-neutral-400 focus:border-[#FBCF03] focus:ring-2 focus:ring-[#FBCF03]/20"
-        />
       </div>
       )}
 
       {currentPage === 4 && (
-        <div className={`px-1 sm:px-2 space-y-4 flex-1 transition-all duration-200 ease-out ${isStepVisible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-1'}`}>
-          <h2 className="text-2xl font-bold text-black mb-2">{t('booking.personalInfo')}</h2>
+        <div className={`px-1 sm:px-2 space-y-5 flex-1 transition-all duration-200 ease-out ${isStepVisible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-1'}`}>
+          <div>
+            <h2 className="text-2xl font-bold text-black mb-1">{t('booking.finalizeTitle')}</h2>
+            <p className="text-sm text-neutral-500">{t('booking.finalizeHelp')}</p>
+          </div>
+
           <div className="grid grid-cols-1 gap-4">
             <Input
               label={`${t('booking.fullName')} *`}
@@ -2222,7 +2162,7 @@ export default function BookingForm({ chef, chefName, menus }: BookingFormProps)
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <Input
-              label="Téléphone *"
+              label={`${t('booking.phone')} *`}
               type="tel"
               name="phone"
               value={formData.phone}
@@ -2233,6 +2173,161 @@ export default function BookingForm({ chef, chefName, menus }: BookingFormProps)
               inputMode="tel"
             />
           </div>
+
+          {needsAccountStep && (
+            <div className="space-y-4 rounded-2xl border border-neutral-200 bg-white p-4 sm:p-5">
+              {isLoginMode ? (
+                <>
+                  <div>
+                    <h3 className="text-lg font-semibold text-black mb-1">{t('booking.account.loginTitle')}</h3>
+                    <p className="text-sm text-neutral-500">{t('booking.account.loginSubtitle')}</p>
+                  </div>
+                  {accountError && (
+                    <div className="bg-amber-50 border border-amber-300 rounded-lg px-4 py-3 text-sm text-amber-800">
+                      {accountError}
+                    </div>
+                  )}
+                  <div className="space-y-3">
+                    <div>
+                      <label className="block text-sm font-medium text-neutral-700 mb-1">{t('booking.email')} *</label>
+                      <input
+                        type="email"
+                        value={loginEmail}
+                        onChange={e => { setLoginEmail(e.target.value); setLoginError(''); setErrors(prev => { const n = { ...prev }; delete n.loginEmail; return n }) }}
+                        autoComplete="email"
+                        inputMode="email"
+                        placeholder={t('auth.emailPlaceholder')}
+                        className={`w-full rounded-xl border px-4 py-3 text-[15px] placeholder:text-neutral-400 focus:outline-none focus:ring-2 focus:ring-[#FBCF03]/20 focus:border-[#FBCF03] ${errors.loginEmail ? 'border-red-400' : 'border-neutral-300'}`}
+                      />
+                      {errors.loginEmail && <p className="text-red-500 text-sm mt-1">{errors.loginEmail}</p>}
+                    </div>
+                    <div>
+                      <label className="block text-sm font-medium text-neutral-700 mb-1">{t('auth.password')} *</label>
+                      <div className="relative">
+                        <input
+                          type={showLoginPassword ? 'text' : 'password'}
+                          value={loginPassword}
+                          onChange={e => { setLoginPassword(e.target.value); setLoginError(''); setErrors(prev => { const n = { ...prev }; delete n.loginPassword; return n }) }}
+                          autoComplete="current-password"
+                          placeholder="••••••••"
+                          className={`w-full rounded-xl border px-4 py-3 pr-11 text-[15px] placeholder:text-neutral-400 focus:outline-none focus:ring-2 focus:ring-[#FBCF03]/20 focus:border-[#FBCF03] ${errors.loginPassword ? 'border-red-400' : 'border-neutral-300'}`}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowLoginPassword(v => !v)}
+                          className="absolute right-3 top-1/2 -translate-y-1/2 text-neutral-400 hover:text-neutral-600"
+                          aria-label={showLoginPassword ? t('auth.hidePassword') : t('auth.showPassword')}
+                        >
+                          {showLoginPassword ? (
+                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-5 h-5"><path strokeLinecap="round" strokeLinejoin="round" d="M3.98 8.223A10.477 10.477 0 001.934 12C3.226 16.338 7.244 19.5 12 19.5c.993 0 1.953-.138 2.863-.395M6.228 6.228A10.45 10.45 0 0112 4.5c4.756 0 8.773 3.162 10.065 7.498a10.523 10.523 0 01-4.293 5.774M6.228 6.228L3 3m3.228 3.228l3.65 3.65m7.894 7.894L21 21m-3.228-3.228l-3.65-3.65m0 0a3 3 0 10-4.243-4.243m4.242 4.242L9.88 9.88" /></svg>
+                          ) : (
+                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-5 h-5"><path strokeLinecap="round" strokeLinejoin="round" d="M2.036 12.322a1.012 1.012 0 010-.639C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.573 3.007 9.963 7.178.07.207.07.431 0 .639C20.577 16.49 16.64 19.5 12 19.5c-4.638 0-8.573-3.007-9.963-7.178z" /><path strokeLinecap="round" strokeLinejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /></svg>
+                          )}
+                        </button>
+                      </div>
+                      {errors.loginPassword && <p className="text-red-500 text-sm mt-1">{errors.loginPassword}</p>}
+                    </div>
+                    {loginError && (
+                      <p className="text-red-500 text-sm">{loginError}</p>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => { setIsLoginMode(false); setAccountError(''); setLoginError(''); setErrors(prev => { const n = { ...prev }; delete n.loginEmail; delete n.loginPassword; return n }) }}
+                    className="text-sm text-neutral-500 hover:text-neutral-800 underline underline-offset-2"
+                  >
+                    {t('booking.account.switchToSignup')}
+                  </button>
+                </>
+              ) : (
+                <>
+                  <div>
+                    <h3 className="text-lg font-semibold text-black mb-1">{t('booking.account.createTitle')}</h3>
+                    <p className="text-sm text-neutral-500">{t('booking.account.createSubtitle')}</p>
+                  </div>
+                  <div className="space-y-3">
+                    <div>
+                      <label className="block text-sm font-medium text-neutral-700 mb-1">{t('booking.email')} *</label>
+                      <input
+                        type="email"
+                        value={accountEmail}
+                        onChange={e => { setAccountEmail(e.target.value); setAccountError(''); setErrors(prev => { const n = { ...prev }; delete n.accountEmail; return n }) }}
+                        autoComplete="email"
+                        inputMode="email"
+                        placeholder={t('auth.emailPlaceholder')}
+                        className={`w-full rounded-xl border px-4 py-3 text-[15px] placeholder:text-neutral-400 focus:outline-none focus:ring-2 focus:ring-[#FBCF03]/20 focus:border-[#FBCF03] ${errors.accountEmail ? 'border-red-400' : 'border-neutral-300'}`}
+                      />
+                      {errors.accountEmail && <p className="text-red-500 text-sm mt-1">{errors.accountEmail}</p>}
+                    </div>
+                    <div>
+                      <label className="block text-sm font-medium text-neutral-700 mb-1">{t('auth.password')} * <span className="font-normal text-neutral-400">{t('booking.account.passwordMinHint')}</span></label>
+                      <div className="relative">
+                        <input
+                          type={showPassword ? 'text' : 'password'}
+                          value={password}
+                          onChange={e => { setPassword(e.target.value); setErrors(prev => { const n = { ...prev }; delete n.password; return n }) }}
+                          autoComplete="new-password"
+                          placeholder="••••••••"
+                          className={`w-full rounded-xl border px-4 py-3 pr-11 text-[15px] placeholder:text-neutral-400 focus:outline-none focus:ring-2 focus:ring-[#FBCF03]/20 focus:border-[#FBCF03] ${errors.password ? 'border-red-400' : 'border-neutral-300'}`}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowPassword(v => !v)}
+                          className="absolute right-3 top-1/2 -translate-y-1/2 text-neutral-400 hover:text-neutral-600"
+                          aria-label={showPassword ? t('auth.hidePassword') : t('auth.showPassword')}
+                        >
+                          {showPassword ? (
+                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-5 h-5"><path strokeLinecap="round" strokeLinejoin="round" d="M3.98 8.223A10.477 10.477 0 001.934 12C3.226 16.338 7.244 19.5 12 19.5c.993 0 1.953-.138 2.863-.395M6.228 6.228A10.45 10.45 0 0112 4.5c4.756 0 8.773 3.162 10.065 7.498a10.523 10.523 0 01-4.293 5.774M6.228 6.228L3 3m3.228 3.228l3.65 3.65m7.894 7.894L21 21m-3.228-3.228l-3.65-3.65m0 0a3 3 0 10-4.243-4.243m4.242 4.242L9.88 9.88" /></svg>
+                          ) : (
+                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-5 h-5"><path strokeLinecap="round" strokeLinejoin="round" d="M2.036 12.322a1.012 1.012 0 010-.639C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.573 3.007 9.963 7.178.07.207.07.431 0 .639C20.577 16.49 16.64 19.5 12 19.5c-4.638 0-8.573-3.007-9.963-7.178z" /><path strokeLinecap="round" strokeLinejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /></svg>
+                          )}
+                        </button>
+                      </div>
+                      {errors.password && <p className="text-red-500 text-sm mt-1">{errors.password}</p>}
+                    </div>
+                    <div>
+                      <label className="block text-sm font-medium text-neutral-700 mb-1">{t('booking.account.confirmPasswordLabel')}</label>
+                      <div className="relative">
+                        <input
+                          type={showConfirmPassword ? 'text' : 'password'}
+                          value={confirmPassword}
+                          onChange={e => { setConfirmPassword(e.target.value); setErrors(prev => { const n = { ...prev }; delete n.confirmPassword; return n }) }}
+                          autoComplete="new-password"
+                          placeholder="••••••••"
+                          className={`w-full rounded-xl border px-4 py-3 pr-11 text-[15px] placeholder:text-neutral-400 focus:outline-none focus:ring-2 focus:ring-[#FBCF03]/20 focus:border-[#FBCF03] ${errors.confirmPassword ? 'border-red-400' : 'border-neutral-300'}`}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowConfirmPassword(v => !v)}
+                          className="absolute right-3 top-1/2 -translate-y-1/2 text-neutral-400 hover:text-neutral-600"
+                          aria-label={showConfirmPassword ? t('auth.hidePassword') : t('auth.showPassword')}
+                        >
+                          {showConfirmPassword ? (
+                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-5 h-5"><path strokeLinecap="round" strokeLinejoin="round" d="M3.98 8.223A10.477 10.477 0 001.934 12C3.226 16.338 7.244 19.5 12 19.5c.993 0 1.953-.138 2.863-.395M6.228 6.228A10.45 10.45 0 0112 4.5c4.756 0 8.773 3.162 10.065 7.498a10.523 10.523 0 01-4.293 5.774M6.228 6.228L3 3m3.228 3.228l3.65 3.65m7.894 7.894L21 21m-3.228-3.228l-3.65-3.65m0 0a3 3 0 10-4.243-4.243m4.242 4.242L9.88 9.88" /></svg>
+                          ) : (
+                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-5 h-5"><path strokeLinecap="round" strokeLinejoin="round" d="M2.036 12.322a1.012 1.012 0 010-.639C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.573 3.007 9.963 7.178.07.207.07.431 0 .639C20.577 16.49 16.64 19.5 12 19.5c-4.638 0-8.573-3.007-9.963-7.178z" /><path strokeLinecap="round" strokeLinejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /></svg>
+                          )}
+                        </button>
+                      </div>
+                      {errors.confirmPassword && <p className="text-red-500 text-sm mt-1">{errors.confirmPassword}</p>}
+                    </div>
+                    {accountError && (
+                      <div className="bg-amber-50 border border-amber-300 rounded-lg px-4 py-3 text-sm text-amber-800">
+                        {accountError}
+                      </div>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => { setIsLoginMode(true); setAccountError(''); setErrors(prev => { const n = { ...prev }; delete n.accountEmail; delete n.password; delete n.confirmPassword; return n }) }}
+                    className="text-sm text-neutral-500 hover:text-neutral-800 underline underline-offset-2"
+                  >
+                    {t('booking.account.switchToLogin')}
+                  </button>
+                </>
+              )}
+            </div>
+          )}
 
           <div className="pt-1">
             <label className="flex items-start gap-3 cursor-pointer group">
@@ -2264,163 +2359,18 @@ export default function BookingForm({ chef, chefName, menus }: BookingFormProps)
               <p className="text-red-500 text-sm mt-3 ml-8 sm:ml-9">{errors.terms}</p>
             )}
           </div>
-        </div>
-      )}
 
-      {currentPage === 5 && needsAccountStep && (
-        <div className={`px-1 sm:px-2 space-y-4 flex-1 transition-all duration-200 ease-out ${isStepVisible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-1'}`}>
-          {isLoginMode ? (
-            <>
-              <h2 className="text-2xl font-bold text-black mb-1">{t('booking.account.loginTitle')}</h2>
-              <p className="text-sm text-neutral-500 mb-2">{t('booking.account.loginSubtitle')}</p>
-              {accountError && (
-                <div className="bg-amber-50 border border-amber-300 rounded-lg px-4 py-3 text-sm text-amber-800">
-                  {accountError}
-                </div>
-              )}
-              <div className="space-y-3">
-                <div>
-                  <label className="block text-sm font-medium text-neutral-700 mb-1">{t('booking.email')} *</label>
-                  <input
-                    type="email"
-                    value={loginEmail}
-                    onChange={e => { setLoginEmail(e.target.value); setLoginError(''); setErrors(prev => { const n = { ...prev }; delete n.loginEmail; return n }) }}
-                    autoComplete="email"
-                    inputMode="email"
-                    placeholder={t('auth.emailPlaceholder')}
-                    className={`w-full rounded-xl border px-4 py-3 text-[15px] placeholder:text-neutral-400 focus:outline-none focus:ring-2 focus:ring-[#FBCF03]/20 focus:border-[#FBCF03] ${errors.loginEmail ? 'border-red-400' : 'border-neutral-300'}`}
-                  />
-                  {errors.loginEmail && <p className="text-red-500 text-sm mt-1">{errors.loginEmail}</p>}
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-neutral-700 mb-1">{t('auth.password')} *</label>
-                  <div className="relative">
-                    <input
-                      type={showLoginPassword ? 'text' : 'password'}
-                      value={loginPassword}
-                      onChange={e => { setLoginPassword(e.target.value); setLoginError(''); setErrors(prev => { const n = { ...prev }; delete n.loginPassword; return n }) }}
-                      autoComplete="current-password"
-                      placeholder="••••••••"
-                      className={`w-full rounded-xl border px-4 py-3 pr-11 text-[15px] placeholder:text-neutral-400 focus:outline-none focus:ring-2 focus:ring-[#FBCF03]/20 focus:border-[#FBCF03] ${errors.loginPassword ? 'border-red-400' : 'border-neutral-300'}`}
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowLoginPassword(v => !v)}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-neutral-400 hover:text-neutral-600"
-                      aria-label={showLoginPassword ? t('auth.hidePassword') : t('auth.showPassword')}
-                    >
-                      {showLoginPassword ? (
-                        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-5 h-5"><path strokeLinecap="round" strokeLinejoin="round" d="M3.98 8.223A10.477 10.477 0 001.934 12C3.226 16.338 7.244 19.5 12 19.5c.993 0 1.953-.138 2.863-.395M6.228 6.228A10.45 10.45 0 0112 4.5c4.756 0 8.773 3.162 10.065 7.498a10.523 10.523 0 01-4.293 5.774M6.228 6.228L3 3m3.228 3.228l3.65 3.65m7.894 7.894L21 21m-3.228-3.228l-3.65-3.65m0 0a3 3 0 10-4.243-4.243m4.242 4.242L9.88 9.88" /></svg>
-                      ) : (
-                        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-5 h-5"><path strokeLinecap="round" strokeLinejoin="round" d="M2.036 12.322a1.012 1.012 0 010-.639C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.573 3.007 9.963 7.178.07.207.07.431 0 .639C20.577 16.49 16.64 19.5 12 19.5c-4.638 0-8.573-3.007-9.963-7.178z" /><path strokeLinecap="round" strokeLinejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /></svg>
-                      )}
-                    </button>
-                  </div>
-                  {errors.loginPassword && <p className="text-red-500 text-sm mt-1">{errors.loginPassword}</p>}
-                </div>
-                {loginError && (
-                  <p className="text-red-500 text-sm">{loginError}</p>
-                )}
-              </div>
-              <button
-                type="button"
-                onClick={() => { setIsLoginMode(false); setAccountError(''); setLoginError(''); setErrors(prev => { const n = { ...prev }; delete n.loginEmail; delete n.loginPassword; return n }) }}
-                className="text-sm text-neutral-500 hover:text-neutral-800 underline underline-offset-2"
-              >
-                {t('booking.account.switchToSignup')}
-              </button>
-            </>
-          ) : (
-            <>
-              <h2 className="text-2xl font-bold text-black mb-1">{t('booking.account.createTitle')}</h2>
-              <p className="text-sm text-neutral-500 mb-2">{t('booking.account.createSubtitle')}</p>
-              <div className="space-y-3">
-                <div>
-                  <label className="block text-sm font-medium text-neutral-700 mb-1">{t('booking.email')} *</label>
-                  <input
-                    type="email"
-                    value={accountEmail}
-                    onChange={e => { setAccountEmail(e.target.value); setAccountError(''); setErrors(prev => { const n = { ...prev }; delete n.accountEmail; return n }) }}
-                    autoComplete="email"
-                    inputMode="email"
-                    placeholder={t('auth.emailPlaceholder')}
-                    className={`w-full rounded-xl border px-4 py-3 text-[15px] placeholder:text-neutral-400 focus:outline-none focus:ring-2 focus:ring-[#FBCF03]/20 focus:border-[#FBCF03] ${errors.accountEmail ? 'border-red-400' : 'border-neutral-300'}`}
-                  />
-                  {errors.accountEmail && <p className="text-red-500 text-sm mt-1">{errors.accountEmail}</p>}
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-neutral-700 mb-1">{t('auth.password')} * <span className="font-normal text-neutral-400">{t('booking.account.passwordMinHint')}</span></label>
-                  <div className="relative">
-                    <input
-                      type={showPassword ? 'text' : 'password'}
-                      value={password}
-                      onChange={e => { setPassword(e.target.value); setErrors(prev => { const n = { ...prev }; delete n.password; return n }) }}
-                      autoComplete="new-password"
-                      placeholder="••••••••"
-                      className={`w-full rounded-xl border px-4 py-3 pr-11 text-[15px] placeholder:text-neutral-400 focus:outline-none focus:ring-2 focus:ring-[#FBCF03]/20 focus:border-[#FBCF03] ${errors.password ? 'border-red-400' : 'border-neutral-300'}`}
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowPassword(v => !v)}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-neutral-400 hover:text-neutral-600"
-                      aria-label={showPassword ? t('auth.hidePassword') : t('auth.showPassword')}
-                    >
-                      {showPassword ? (
-                        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-5 h-5"><path strokeLinecap="round" strokeLinejoin="round" d="M3.98 8.223A10.477 10.477 0 001.934 12C3.226 16.338 7.244 19.5 12 19.5c.993 0 1.953-.138 2.863-.395M6.228 6.228A10.45 10.45 0 0112 4.5c4.756 0 8.773 3.162 10.065 7.498a10.523 10.523 0 01-4.293 5.774M6.228 6.228L3 3m3.228 3.228l3.65 3.65m7.894 7.894L21 21m-3.228-3.228l-3.65-3.65m0 0a3 3 0 10-4.243-4.243m4.242 4.242L9.88 9.88" /></svg>
-                      ) : (
-                        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-5 h-5"><path strokeLinecap="round" strokeLinejoin="round" d="M2.036 12.322a1.012 1.012 0 010-.639C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.573 3.007 9.963 7.178.07.207.07.431 0 .639C20.577 16.49 16.64 19.5 12 19.5c-4.638 0-8.573-3.007-9.963-7.178z" /><path strokeLinecap="round" strokeLinejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /></svg>
-                      )}
-                    </button>
-                  </div>
-                  {errors.password && <p className="text-red-500 text-sm mt-1">{errors.password}</p>}
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-neutral-700 mb-1">{t('booking.account.confirmPasswordLabel')}</label>
-                  <div className="relative">
-                    <input
-                      type={showConfirmPassword ? 'text' : 'password'}
-                      value={confirmPassword}
-                      onChange={e => { setConfirmPassword(e.target.value); setErrors(prev => { const n = { ...prev }; delete n.confirmPassword; return n }) }}
-                      autoComplete="new-password"
-                      placeholder="••••••••"
-                      className={`w-full rounded-xl border px-4 py-3 pr-11 text-[15px] placeholder:text-neutral-400 focus:outline-none focus:ring-2 focus:ring-[#FBCF03]/20 focus:border-[#FBCF03] ${errors.confirmPassword ? 'border-red-400' : 'border-neutral-300'}`}
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowConfirmPassword(v => !v)}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-neutral-400 hover:text-neutral-600"
-                      aria-label={showConfirmPassword ? t('auth.hidePassword') : t('auth.showPassword')}
-                    >
-                      {showConfirmPassword ? (
-                        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-5 h-5"><path strokeLinecap="round" strokeLinejoin="round" d="M3.98 8.223A10.477 10.477 0 001.934 12C3.226 16.338 7.244 19.5 12 19.5c.993 0 1.953-.138 2.863-.395M6.228 6.228A10.45 10.45 0 0112 4.5c4.756 0 8.773 3.162 10.065 7.498a10.523 10.523 0 01-4.293 5.774M6.228 6.228L3 3m3.228 3.228l3.65 3.65m7.894 7.894L21 21m-3.228-3.228l-3.65-3.65m0 0a3 3 0 10-4.243-4.243m4.242 4.242L9.88 9.88" /></svg>
-                      ) : (
-                        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-5 h-5"><path strokeLinecap="round" strokeLinejoin="round" d="M2.036 12.322a1.012 1.012 0 010-.639C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.573 3.007 9.963 7.178.07.207.07.431 0 .639C20.577 16.49 16.64 19.5 12 19.5c-4.638 0-8.573-3.007-9.963-7.178z" /><path strokeLinecap="round" strokeLinejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /></svg>
-                      )}
-                    </button>
-                  </div>
-                  {errors.confirmPassword && <p className="text-red-500 text-sm mt-1">{errors.confirmPassword}</p>}
-                </div>
-                {accountError && (
-                  <div className="bg-amber-50 border border-amber-300 rounded-lg px-4 py-3 text-sm text-amber-800">
-                    {accountError}
-                  </div>
-                )}
-              </div>
-              <button
-                type="button"
-                onClick={() => { setIsLoginMode(true); setAccountError(''); setErrors(prev => { const n = { ...prev }; delete n.accountEmail; delete n.password; delete n.confirmPassword; return n }) }}
-                className="text-sm text-neutral-500 hover:text-neutral-800 underline underline-offset-2"
-              >
-                {t('booking.account.switchToLogin')}
-              </button>
-            </>
-          )}
-        </div>
-      )}
-
-      {currentPage === lastPage && (
-        <div className="px-1 sm:px-2 pt-1">
           {renderRecap()}
+
+          <Textarea
+            label={t('booking.chefNoteLabel')}
+            name="notes"
+            value={formData.notes}
+            onChange={handleChange}
+            rows={4}
+            placeholder={t('booking.chefNotePlaceholder')}
+            className="rounded-xl border border-neutral-300 bg-white px-4 py-3 md:py-2.5 text-[15px] placeholder:text-neutral-400 focus:border-[#FBCF03] focus:ring-2 focus:ring-[#FBCF03]/20"
+          />
         </div>
       )}
 
@@ -2476,7 +2426,7 @@ export default function BookingForm({ chef, chefName, menus }: BookingFormProps)
         )}
         <div className="w-full flex flex-col items-center gap-2">
           {/* En mode login (step 5), on utilise un bouton dédié qui login puis soumet */}
-          {currentPage === 5 && isLoginMode && needsAccountStep ? (
+          {currentPage === 4 && isLoginMode && needsAccountStep ? (
             <button
               type="button"
               onClick={handleLogin}
