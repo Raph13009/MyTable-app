@@ -615,24 +615,32 @@ export function ExploreLayout({
                     : 'w-full lg:w-1/2 opacity-100'
                 }`}
               >
-                <div
-                  ref={desktopListScrollRef}
-                  className={`explore-scroll explore-scroll--hidden h-full overflow-y-auto px-4 pb-10 pt-5 sm:px-6 lg:px-8 ${
-                    viewMode === 'map' ? 'invisible' : 'visible'
-                  }`}
-                >
-                  <ChefList
-                    chefs={desktopListChefs}
-                    onChefHover={handleChefHover}
-                    highlightedChefId={selectedChefId}
-                    outOfRangeChefIds={outOfRangeChefIdsSet}
-                    onChefMountRef={handleChefMountRef}
-                    onChefNameClick={handleChefNameToggle}
-                    onViewProfile={handleViewProfile}
-                    horizontal
-                    breakOutOfIframe={embedded}
+                {viewMode === 'list' && profileChef ? (
+                  <ChefProfilePanel
+                    chef={profileChef}
+                    variant="pane"
+                    onClose={handleCloseProfile}
                   />
-                </div>
+                ) : (
+                  <div
+                    ref={desktopListScrollRef}
+                    className={`explore-scroll explore-scroll--hidden h-full overflow-y-auto px-4 pb-10 pt-5 sm:px-6 lg:px-8 ${
+                      viewMode === 'map' ? 'invisible' : 'visible'
+                    }`}
+                  >
+                    <ChefList
+                      chefs={desktopListChefs}
+                      onChefHover={handleChefHover}
+                      highlightedChefId={selectedChefId}
+                      outOfRangeChefIds={outOfRangeChefIdsSet}
+                      onChefMountRef={handleChefMountRef}
+                      onChefNameClick={handleChefNameToggle}
+                      onViewProfile={handleViewProfile}
+                      horizontal
+                      breakOutOfIframe={embedded}
+                    />
+                  </div>
+                )}
               </div>
 
               <div
@@ -687,7 +695,7 @@ export function ExploreLayout({
                   </div>
                 </div>
               </div>
-              {profileChef && (
+              {viewMode === 'map' && profileChef && (
                 <ChefProfilePanel
                   chef={profileChef}
                   variant="drawer"
