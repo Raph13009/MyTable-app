@@ -1,15 +1,16 @@
+import {
+  normalizeMenuLines,
+  sumExtrasTotal,
+  sumMenuLinesTotal,
+  type BookingExtraLine,
+  type BookingMenuLine,
+} from '@/lib/bookingMenuLines'
+
 /**
  * Calcul du montant total d'une réservation selon le type de service
- * 
- * @param serviceType - Type de service: 'repas_domicile' | 'cours_cuisine' | 'mise_en_demeure'
- * @param menuPrice - Prix du menu (pour repas_domicile uniquement)
- * @param guestsCount - Nombre de convives (pour repas_domicile uniquement)
- * @param budget - Prix par personne (pour cours_cuisine uniquement)
- * @param totalPrice - Prix par jour (pour mise_en_demeure uniquement)
- * @param periodDaysCount - Nombre de jours (pour mise_en_demeure uniquement)
- * @param isPriceCustom - Si true, totalPrice est traité comme le montant final (override)
- * @param extras - Tableau des extras avec { name: string; price: number }
- * @returns Le montant total calculé
+ *
+ * @param menuLines - (#28) lignes menu avec quantité ; si présentes (repas), remplacent menuPrice×guests
+ * @param extras - { name, price, quantity? } — quantity défaut 1 (legacy)
  */
 export function calculateBookingTotal(
   serviceType: 'repas_domicile' | 'cours_cuisine' | 'mise_en_demeure' | null | undefined,
@@ -20,7 +21,8 @@ export function calculateBookingTotal(
     totalPrice?: number | string | null
     periodDaysCount?: number | string | null
     isPriceCustom?: boolean | null
-    extras?: Array<{ name: string; price: number | string }> | null
+    extras?: Array<{ name: string; price: number | string; quantity?: number | string }> | null
+    menuLines?: BookingMenuLine[] | null
   }
 ): number {
   const normalizeNumber = (value: number | string | null | undefined) => {
@@ -40,6 +42,7 @@ export function calculateBookingTotal(
     periodDaysCount = 0,
     isPriceCustom = false,
     extras = [],
+    menuLines = null,
   } = options
 
   // Prix personnalisé saisi par le chef: total final forcé (sans addition automatique des extras)
@@ -47,31 +50,32 @@ export function calculateBookingTotal(
     return normalizeNumber(totalPrice)
   }
 
-  // Calculer le total des extras
-  const extrasTotal = (extras || []).reduce((sum, extra) => sum + normalizeNumber(extra?.price), 0)
+  const extrasTotal = sumExtrasTotal((extras || []) as BookingExtraLine[])
+  const resolvedMenuLines = normalizeMenuLines(menuLines)
 
-  // Calculer le total selon le type de service
   switch (serviceType) {
-    case 'repas_domicile':
-      // Repas à domicile : nb convives * prix menu + extras
+    case 'repas_domicile': {
+      if (resolvedMenuLines.length > 0) {
+        return sumMenuLinesTotal(resolvedMenuLines) + extrasTotal
+      }
       const safeMenuPrice = normalizeNumber(menuPrice)
       const safeGuestsCount = normalizeNumber(guestsCount)
-      return (safeMenuPrice * safeGuestsCount) + extrasTotal
+      return safeMenuPrice * safeGuestsCount + extrasTotal
+    }
 
-    case 'cours_cuisine':
-      // Cours de cuisine : prix/pers * nb convives + extras
+    case 'cours_cuisine': {
       const safeBudget = normalizeNumber(budget)
       const safeCourseGuestsCount = normalizeNumber(guestsCount)
-      return (safeBudget * safeCourseGuestsCount) + extrasTotal
+      return safeBudget * safeCourseGuestsCount + extrasTotal
+    }
 
-    case 'mise_en_demeure':
-      // Chef à demeure : prix/jour * nb jours + extras
+    case 'mise_en_demeure': {
       const safeTotalPrice = normalizeNumber(totalPrice)
       const safePeriodDaysCount = normalizeNumber(periodDaysCount)
-      return (safeTotalPrice * safePeriodDaysCount) + extrasTotal
+      return safeTotalPrice * safePeriodDaysCount + extrasTotal
+    }
 
     default:
-      // Par défaut, si le type n'est pas reconnu, retourner 0 + extras
       console.warn(`[calculateBookingTotal] Unknown service type: ${serviceType}, returning extras only`)
       return extrasTotal
   }

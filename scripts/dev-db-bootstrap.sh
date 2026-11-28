@@ -41,6 +41,10 @@ if [ -f "$ROOT_DIR/supabase/migrations/034_chef_in_map_profile.sql" ]; then
   echo "Ensuring chef in-map profile columns..."
   psql_run < "$ROOT_DIR/supabase/migrations/034_chef_in_map_profile.sql" >/dev/null
 fi
+if [ -f "$ROOT_DIR/supabase/migrations/035_booking_menu_lines.sql" ]; then
+  echo "Ensuring booking menu_lines column..."
+  psql_run < "$ROOT_DIR/supabase/migrations/035_booking_menu_lines.sql" >/dev/null
+fi
 
 # Grant the PostgREST roles access to the public schema. Hosted Supabase wires
 # these up automatically; a schema applied directly with psql does not, so anon
