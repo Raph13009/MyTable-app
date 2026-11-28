@@ -4,7 +4,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import mapboxgl from 'mapbox-gl'
 import 'mapbox-gl/dist/mapbox-gl.css'
 import { X } from 'lucide-react'
-import { ChefMapPopup } from './ChefMapPopup'
 import { ExploreChef } from './types'
 import { FRANCE_CENTER, FRANCE_ZOOM, EMBEDDED_FRANCE_ZOOM, RegionBBox, getChefAvailabilityRadiusKm, getRegionBySlug } from '@/lib/regions'
 import type { Locale } from '@/lib/i18n'
@@ -203,7 +202,6 @@ interface ExploreMapProps {
   onChefClick?: (chefId: string) => void
   onVisibleChefIdsChange?: (chefIds: string[]) => void
   onSelectionClear?: () => void
-  onViewProfile?: (chef: ExploreChef) => void
 }
 
 function formatChefNameWithPrefix(name: string, fallback = 'Chef'): string {
@@ -531,7 +529,6 @@ export function ExploreMap({
   onChefClick,
   onVisibleChefIdsChange,
   onSelectionClear,
-  onViewProfile,
 }: ExploreMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null)
   const mapRef = useRef<mapboxgl.Map | null>(null)
@@ -1488,8 +1485,6 @@ export function ExploreMap({
     }
   }, [focusedRegionSlug])
 
-  const popupChef = activePopupChefId ? chefById.get(activePopupChefId) || null : null
-
   return (
     <div ref={containerRef} className="explore-map-shell relative h-full w-full">
       {webglContextLost && (
@@ -1533,35 +1528,6 @@ export function ExploreMap({
             </div>
           </div>
         </div>
-      )}
-      {isMapMode && !isMobile && popupChef && (
-        <ChefMapPopup
-          chef={popupChef}
-          onRequestClose={closePinnedPopup}
-          onViewProfile={onViewProfile}
-          onCardClick={() => {
-            if (popupPinnedRef.current) {
-              closePinnedPopup()
-              return
-            }
-            popupPinnedRef.current = true
-            if (popupCloseTimerRef.current) {
-              clearTimeout(popupCloseTimerRef.current)
-              popupCloseTimerRef.current = null
-            }
-          }}
-          onMouseEnter={() => {
-            popupHoveredRef.current = true
-            if (popupCloseTimerRef.current) {
-              clearTimeout(popupCloseTimerRef.current)
-              popupCloseTimerRef.current = null
-            }
-          }}
-          onMouseLeave={() => {
-            popupHoveredRef.current = false
-            schedulePopupClose()
-          }}
-        />
       )}
       <style jsx global>{`
         @media (max-width: 767px) {

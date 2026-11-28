@@ -212,7 +212,7 @@ export function ChefProfilePanel({ chef, variant, onClose, sitBelowOverlay = fal
     ? `pointer-events-auto absolute inset-x-0 bottom-0 z-50 flex flex-col rounded-t-[24px] bg-white shadow-[0_-10px_28px_rgba(0,0,0,0.16)] ${
         sitBelowOverlay ? 'top-[4.25rem]' : 'top-[3dvh]'
       }`
-    : 'pointer-events-auto absolute inset-y-0 right-0 z-40 flex h-full w-[min(560px,100%)] flex-col overflow-hidden border-l border-[#E8E6E1] bg-white shadow-[-18px_0_40px_rgba(26,35,50,0.08)] lg:w-[min(560px,48vw)]'
+    : 'pointer-events-auto absolute inset-y-0 left-0 z-40 flex h-full w-[min(560px,100%)] flex-col overflow-hidden border-r border-[#E8E6E1] bg-white shadow-[18px_0_40px_rgba(26,35,50,0.08)] lg:w-[min(560px,48vw)]'
 
   const goodToKnowItems = [
     { key: 'ingredients', icon: IconIngredients },
