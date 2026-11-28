@@ -3,96 +3,175 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { createClient } from '@/lib/supabase/server'
 
 const ADMIN_UID = '8d154623-1aba-475c-9a7b-9ab39f3f84d2'
+const DEFAULT_LIMIT = 40
+const MAX_LIMIT = 100
+/** Statuts masqués par défaut dans la liste admin (#41). */
+const HIDDEN_BY_DEFAULT = new Set(['expired', 'cancelled', 'completed', 'refused'])
 
 export const dynamic = 'force-dynamic'
 
 export async function GET(request: NextRequest) {
   try {
-    // Vérifier que l'utilisateur est l'admin
     const supabase = await createClient()
-    const { data: { user }, error: userError } = await supabase.auth.getUser()
-    
+    const {
+      data: { user },
+      error: userError,
+    } = await supabase.auth.getUser()
+
     if (userError || !user || user.id !== ADMIN_UID) {
-      return NextResponse.json(
-        { error: 'Non autorisé' },
-        { status: 403 }
-      )
+      return NextResponse.json({ error: 'Non autorisé' }, { status: 403 })
     }
-    
+
+    const { searchParams } = request.nextUrl
+    const limit = Math.min(
+      MAX_LIMIT,
+      Math.max(1, parseInt(searchParams.get('limit') || String(DEFAULT_LIMIT), 10) || DEFAULT_LIMIT)
+    )
+    const offset = Math.max(0, parseInt(searchParams.get('offset') || '0', 10) || 0)
+    const includeExpired = searchParams.get('include_expired') === '1'
+    const q = (searchParams.get('q') || '').trim().toLowerCase()
+
     const supabaseAdmin = createAdminClient()
 
-    // Récupérer toutes les conversations
+    // Fenêtre plus large pour filtrer côté serveur après jointure booking.
+    const fetchWindow = Math.min(MAX_LIMIT * 3, Math.max(limit + offset, limit) * 4)
+
     const { data: conversationsData, error: conversationsError } = await supabaseAdmin
       .from('conversations')
-      .select('*')
+      .select('id, booking_request_id, created_at, updated_at')
       .order('updated_at', { ascending: false })
+      .range(0, fetchWindow - 1)
 
     if (conversationsError) throw conversationsError
 
-    // Récupérer les booking_requests et les chefs avec leurs noms
-    const conversationsWithDetails = await Promise.all(
-      (conversationsData || []).map(async (conv: any) => {
-        let bookingRequest = null
-        let chefName = null
-        
-        if (conv.booking_request_id) {
-          // Récupérer le booking_request avec le chef_id
-          const { data: booking, error: bookingError } = await supabaseAdmin
-            .from('booking_requests')
-            .select('*')
-            .eq('id', (conv as any).booking_request_id)
-            .single()
+    const convs = (conversationsData || []) as Array<{
+      id: string
+      booking_request_id: string | null
+      created_at: string
+      updated_at: string
+    }>
 
-          if (booking && !bookingError) {
-            // Récupérer le nom et la photo de profil du chef depuis la table chefs
-            let chefProfilePicture = null
-            const bookingData = booking as any
-            if (bookingData.chef_id) {
-              const { data: chef, error: chefError } = await supabaseAdmin
-                .from('chefs')
-                .select('name, profile_picture')
-                .eq('id', bookingData.chef_id)
-                .single()
+    const bookingIds = [
+      ...new Set(convs.map((c) => c.booking_request_id).filter((id): id is string => Boolean(id))),
+    ]
 
-              if (chef && !chefError) {
-                const chefData = chef as any
-                chefName = chefData.name
-                chefProfilePicture = chefData.profile_picture
-              }
-            }
+    const bookingsById = new Map<string, any>()
+    if (bookingIds.length > 0) {
+      const { data: bookings, error: bookingsError } = await supabaseAdmin
+        .from('booking_requests')
+        .select(
+          'id, status, created_at, first_name, last_name, email, booking_date, city, guests_count, chef_id'
+        )
+        .in('id', bookingIds)
 
-            bookingRequest = {
-              ...bookingData,
-              chefName: chefName,
-              chefProfilePicture: chefProfilePicture,
-            }
+      if (bookingsError) throw bookingsError
+      for (const row of bookings || []) {
+        bookingsById.set((row as any).id, row)
+      }
+    }
+
+    const chefIds = [
+      ...new Set(
+        [...bookingsById.values()]
+          .map((b) => b.chef_id)
+          .filter((id: unknown): id is string => typeof id === 'string' && id.length > 0)
+      ),
+    ]
+
+    const chefsById = new Map<string, { name: string; profile_picture: string | null }>()
+    if (chefIds.length > 0) {
+      const { data: chefs, error: chefsError } = await supabaseAdmin
+        .from('chefs')
+        .select('id, name, profile_picture')
+        .in('id', chefIds)
+
+      if (chefsError) throw chefsError
+      for (const row of chefs || []) {
+        const c = row as any
+        chefsById.set(c.id, { name: c.name, profile_picture: c.profile_picture })
+      }
+    }
+
+    const convIds = convs.map((c) => c.id)
+    const lastMessageByConv = new Map<string, any>()
+    if (convIds.length > 0) {
+      // Une seule requête ; on garde le plus récent par conversation.
+      const { data: messages, error: messagesError } = await supabaseAdmin
+        .from('messages')
+        .select('conversation_id, content, created_at, sender_email')
+        .in('conversation_id', convIds)
+        .order('created_at', { ascending: false })
+        .limit(Math.min(convIds.length * 3, 500))
+
+      if (messagesError) throw messagesError
+      for (const msg of messages || []) {
+        const m = msg as any
+        if (!lastMessageByConv.has(m.conversation_id)) {
+          lastMessageByConv.set(m.conversation_id, m)
+        }
+      }
+    }
+
+    let enriched = convs.map((conv) => {
+      const booking = conv.booking_request_id
+        ? bookingsById.get(conv.booking_request_id)
+        : null
+      const chef = booking?.chef_id ? chefsById.get(booking.chef_id) : null
+      const bookingRequest = booking
+        ? {
+            ...booking,
+            chefName: chef?.name ?? null,
+            chefProfilePicture: chef?.profile_picture ?? null,
           }
-        }
+        : null
 
-        // Récupérer le dernier message
-        const { data: lastMsg } = await supabaseAdmin
-          .from('messages')
-          .select('*')
-          .eq('conversation_id', (conv as any).id)
-          .order('created_at', { ascending: false })
-          .limit(1)
-          .maybeSingle()
+      return {
+        ...conv,
+        bookingRequest,
+        lastMessage: lastMessageByConv.get(conv.id) || null,
+      }
+    })
 
-        return {
-          ...conv,
-          bookingRequest,
-          lastMessage: lastMsg || null,
-        }
+    if (!includeExpired) {
+      enriched = enriched.filter((conv) => {
+        const status = conv.bookingRequest?.status
+        if (!status) return true
+        return !HIDDEN_BY_DEFAULT.has(status)
       })
-    )
+    }
 
-    return NextResponse.json({ conversations: conversationsWithDetails })
+    if (q) {
+      enriched = enriched.filter((conv) => {
+        const b = conv.bookingRequest
+        if (!b) return false
+        const hay = [b.first_name, b.last_name, b.email, b.chefName, b.city]
+          .filter(Boolean)
+          .join(' ')
+          .toLowerCase()
+        return hay.includes(q)
+      })
+    }
+
+    const total = enriched.length
+    const page = enriched.slice(offset, offset + limit)
+
+    return NextResponse.json({
+      conversations: page,
+      pagination: {
+        limit,
+        offset,
+        total,
+        hasMore: offset + limit < total,
+      },
+    })
   } catch (error: any) {
     console.error('[admin/conversations] Error:', error)
     return NextResponse.json(
-      { error: 'Erreur lors de la récupération des conversations', details: error.message },
+      {
+        error: 'Erreur lors de la récupération des conversations',
+        details: error.message,
+      },
       { status: 500 }
     )
   }
 }
-

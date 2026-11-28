@@ -62,29 +62,50 @@ export default function AdminMessaging() {
   const [loading, setLoading] = useState(true)
   const [searchQuery, setSearchQuery] = useState('')
   const [statusFilter, setStatusFilter] = useState<string>('all')
+  const [hasMore, setHasMore] = useState(false)
+  const [loadingMore, setLoadingMore] = useState(false)
 
   useEffect(() => {
-    fetchConversations()
-  }, [])
+    fetchConversations({ reset: true })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [statusFilter])
 
-  const fetchConversations = async () => {
+  const fetchConversations = async (opts?: { reset?: boolean; offset?: number }) => {
+    const reset = opts?.reset !== false
+    const offset = opts?.offset ?? 0
     try {
-      setLoading(true)
-      
-      // Utiliser l'API route pour récupérer les conversations avec les noms
-      const response = await fetch('/api/admin/conversations')
+      if (reset) setLoading(true)
+      else setLoadingMore(true)
+
+      // Actives par défaut ; historiques (expired / cancelled / completed) → include_expired.
+      const include =
+        statusFilter === 'expired' ||
+        statusFilter === 'cancelled' ||
+        statusFilter === 'completed'
+          ? '1'
+          : '0'
+
+      const params = new URLSearchParams({
+        limit: '40',
+        offset: String(offset),
+        include_expired: include,
+      })
+      if (searchQuery.trim()) params.set('q', searchQuery.trim())
+
+      const response = await fetch(`/api/admin/conversations?${params}`)
       if (!response.ok) {
         throw new Error('Erreur lors de la récupération des conversations')
       }
-      
-      const { conversations } = await response.json()
-      setConversations(conversations as Conversation[])
-      
-      console.log('[AdminMessaging] Conversations loaded:', conversations.length)
+
+      const data = await response.json()
+      const next = (data.conversations || []) as Conversation[]
+      setConversations((prev) => (offset > 0 ? [...prev, ...next] : next))
+      setHasMore(Boolean(data.pagination?.hasMore))
     } catch (error) {
       console.error('Error fetching conversations:', error)
     } finally {
       setLoading(false)
+      setLoadingMore(false)
     }
   }
 
@@ -222,6 +243,9 @@ export default function AdminMessaging() {
                   placeholder="Rechercher..."
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') fetchConversations({ reset: true, offset: 0 })
+                  }}
                   className="w-full px-4 py-2.5 pl-10 bg-gray-50 border border-gray-200 rounded-xl text-sm text-black placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-[#FBCF03]/30 focus:border-[#FBCF03] transition-all"
                 />
                 <svg
@@ -415,6 +439,20 @@ export default function AdminMessaging() {
                   </button>
                 )
               })}
+            </div>
+          )}
+          {hasMore && (
+            <div className="flex justify-center py-4">
+              <button
+                type="button"
+                disabled={loadingMore}
+                onClick={() =>
+                  fetchConversations({ reset: false, offset: conversations.length })
+                }
+                className="px-4 py-2 text-sm font-medium rounded-xl border border-gray-200 bg-white hover:bg-gray-50 disabled:opacity-50"
+              >
+                {loadingMore ? 'Chargement…' : 'Charger plus'}
+              </button>
             </div>
           )}
         </div>
