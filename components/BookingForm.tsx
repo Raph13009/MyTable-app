@@ -35,6 +35,7 @@ import { BOOKING_FALLBACK_RADIUS_KM } from '@/lib/geo'
 import { resolveBookingAddress } from '@/lib/bookingAddress'
 import { splitFullNameForBooking } from '@/lib/splitFullName'
 import { EventAddressAutocomplete } from '@/components/booking/EventAddressAutocomplete'
+import { AnnexChefCard } from '@/components/booking/AnnexChefCard'
 import { createClient } from '@/lib/supabase/client'
 
 type Chef = Database['public']['Tables']['chefs']['Row']
@@ -882,13 +883,20 @@ export default function BookingForm({ chef, chefName, menus }: BookingFormProps)
   const toggleNearbyChef = (chefId: string, checked: boolean) => {
     setFormData(prev => {
       const current = prev.nearbyChefIds
+      let nearbyChefIds = current
       if (checked) {
         if (current.includes(chefId) || current.length >= 3) {
           return prev
         }
-        return { ...prev, nearbyChefIds: [...current, chefId] }
+        nearbyChefIds = [...current, chefId]
+      } else {
+        nearbyChefIds = current.filter(id => id !== chefId)
       }
-      return { ...prev, nearbyChefIds: current.filter(id => id !== chefId) }
+      return {
+        ...prev,
+        nearbyChefIds,
+        shareWithNearbyChefs: nearbyChefIds.length > 0,
+      }
     })
 
     if (errors.nearbyChefIds) {
@@ -898,6 +906,23 @@ export default function BookingForm({ chef, chefName, menus }: BookingFormProps)
         return nextErrors
       })
     }
+  }
+
+  const skipAnnexStep = () => {
+    setFormData(prev => ({
+      ...prev,
+      nearbyChefIds: [],
+      shareWithNearbyChefs: false,
+    }))
+    setShowGlobalError(false)
+    setErrors(prev => {
+      if (!prev.nearbyChefIds) return prev
+      const next = { ...prev }
+      delete next.nearbyChefIds
+      return next
+    })
+    trackBookingStepCompleted({ step_number: 3, ...funnelMeta })
+    setCurrentPage(4)
   }
 
   const handleSubmit = async (e: React.FormEvent, isRetry: boolean = false, loggedInUser?: any) => {
@@ -2042,100 +2067,74 @@ export default function BookingForm({ chef, chefName, menus }: BookingFormProps)
 
       {currentPage === 3 && (
       <div className={`px-1 sm:px-2 space-y-5 sm:space-y-6 flex-1 transition-all duration-200 ease-out ${isStepVisible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-1'}`}>
-        <h2 className="text-xl sm:text-2xl font-semibold tracking-[0.01em] text-neutral-900">{t('booking.additionalInfo')}</h2>
+        <div>
+          <h2 className="text-xl sm:text-2xl font-semibold tracking-[0.01em] text-neutral-900">
+            {t('booking.annexStepTitle')}
+          </h2>
+          <p className="mt-2 text-sm leading-relaxed text-neutral-600">
+            {t('booking.annexStepDescription', { chefName: chefFirstName })}
+          </p>
+          <p className="mt-2 text-xs font-medium text-neutral-500">
+            {t('booking.recommendedNearbyChefsMicrocopy')}
+          </p>
+        </div>
 
-        {(resolvedNearbyChefs.length > 0 || nearbyChefsLoading) ? (
-          <div className="space-y-4">
-            <label
-              htmlFor="share-nearby-chefs"
-              className={`group block cursor-pointer rounded-xl border px-5 py-4 shadow-sm transition-all duration-200 ${
-                formData.shareWithNearbyChefs
-                  ? 'border-[#FBCF03]/70 bg-[#FBCF03]/10 shadow-md'
-                  : 'border-[#FBCF03]/30 bg-white hover:-translate-y-0.5 hover:border-[#FBCF03]/50 hover:shadow-md'
-              }`}
-            >
-              <div className="flex items-start gap-4">
-                <input
-                  id="share-nearby-chefs"
-                  type="checkbox"
-                  checked={formData.shareWithNearbyChefs}
-                  disabled={nearbyChefsLoading || resolvedNearbyChefs.length === 0}
-                  onChange={(e) =>
-                    setFormData(prev => ({
-                      ...prev,
-                      shareWithNearbyChefs: e.target.checked,
-                      nearbyChefIds: e.target.checked ? prev.nearbyChefIds : [],
-                    }))
-                  }
-                  className="mt-0.5 h-5 w-5 flex-shrink-0 rounded-md border border-neutral-300 accent-[#FBCF03] transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FBCF03]/40 focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-50"
-                  aria-describedby="share-nearby-chefs-description"
-                />
-                <div className="min-w-0">
-                  <p className="text-base font-semibold leading-tight text-neutral-900">
-                    {t('booking.recommendedNearbyChefsTitle')}
-                  </p>
-                  <p id="share-nearby-chefs-description" className="mt-2 max-w-2xl text-sm leading-relaxed text-neutral-600">
-                    {t('booking.recommendedNearbyChefsDescriptionPart1')}
-                    <span className="underline decoration-black/60 underline-offset-2">
-                      {t('booking.recommendedNearbyChefsDescriptionPart2')}
-                    </span>
-                  </p>
-                  <p className="mt-2 text-xs font-medium text-neutral-500">
-                    {t('booking.recommendedNearbyChefsMicrocopy')}
-                  </p>
-                </div>
-              </div>
-            </label>
+        {nearbyChefsLoading && resolvedNearbyChefs.length === 0 && (
+          <p className="text-sm text-neutral-500">{t('booking.annexStepLoading')}</p>
+        )}
 
-            {formData.shareWithNearbyChefs && (
-              <div className="space-y-3 rounded-xl border border-neutral-200 bg-white p-4 sm:p-5 transition-all duration-200">
-                <p className="text-sm text-neutral-700 font-medium">
-                  Sélection max: 3 chefs
-                </p>
-                {nearbyChefsLoading && resolvedNearbyChefs.length === 0 && (
-                  <p className="text-sm text-neutral-500">Chargement des suggestions à proximité de votre adresse…</p>
-                )}
-                <div className="space-y-2">
-                  {resolvedNearbyChefs.map((nearbyChef) => {
-                    const selected = formData.nearbyChefIds.includes(nearbyChef.id)
-                    const disabled = !selected && formData.nearbyChefIds.length >= 3
-                    return (
-                      <div key={nearbyChef.id} className={`flex items-center justify-between gap-3 rounded-lg border p-3 transition-all ${
-                        selected ? 'border-[#FBCF03] bg-[#FBCF03]/5' : 'border-neutral-200 bg-white hover:border-[#FBCF03]/50'
-                      }`}>
-                        <label className="flex items-center gap-3 flex-1 cursor-pointer">
-                          <input
-                            type="checkbox"
-                            checked={selected}
-                            disabled={disabled}
-                            onChange={(e) => toggleNearbyChef(nearbyChef.id, e.target.checked)}
-                            className="h-4.5 w-4.5 rounded-md border border-neutral-300 accent-[#FBCF03] transition-colors focus:ring-[#FBCF03]/40 disabled:opacity-40"
-                          />
-                          <span className="text-sm text-black font-medium">{nearbyChef.name}</span>
-                        </label>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setSelectedNearbyChef(nearbyChef)
-                            setShowNearbyChefPopup(true)
-                          }}
-                          className="text-sm font-semibold text-black underline hover:text-gray-700"
-                        >
-                          Voir le profil
-                        </button>
-                      </div>
-                    )
-                  })}
-                </div>
-                {errors.nearbyChefIds && (
-                  <p className="text-sm text-red-500">{errors.nearbyChefIds}</p>
-                )}
-              </div>
-            )}
-          </div>
-        ) : (
+        {!nearbyChefsLoading && resolvedNearbyChefs.length === 0 && (
           <p className="text-sm text-neutral-600">{t('booking.annexStepEmpty')}</p>
         )}
+
+        {resolvedNearbyChefs.length > 0 && (
+          <div className="space-y-3">
+            <p className="text-sm font-medium text-neutral-700">
+              {t('booking.annexMaxSelection')}
+            </p>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              {resolvedNearbyChefs.map((nearbyChef) => {
+                const selected = formData.nearbyChefIds.includes(nearbyChef.id)
+                const disabled = !selected && formData.nearbyChefIds.length >= 3
+                const dishPhotos = Array.isArray(nearbyChef.dish_photos)
+                  ? nearbyChef.dish_photos.filter((url): url is string => typeof url === 'string' && url.length > 0).slice(0, 3)
+                  : []
+                return (
+                  <AnnexChefCard
+                    key={nearbyChef.id}
+                    chef={{
+                      id: nearbyChef.id,
+                      name: nearbyChef.name,
+                      profile_picture: nearbyChef.profile_picture,
+                      dish_photos: dishPhotos,
+                      min_guests: nearbyChef.min_guests,
+                    }}
+                    selected={selected}
+                    disabled={disabled}
+                    onToggle={(next) => toggleNearbyChef(nearbyChef.id, next)}
+                    onViewProfile={() => {
+                      setSelectedNearbyChef(nearbyChef)
+                      setShowNearbyChefPopup(true)
+                    }}
+                  />
+                )
+              })}
+            </div>
+            {errors.nearbyChefIds && (
+              <p className="text-sm text-red-500">{errors.nearbyChefIds}</p>
+            )}
+          </div>
+        )}
+
+        <div className="pt-1">
+          <button
+            type="button"
+            onClick={skipAnnexStep}
+            className="w-full sm:w-auto min-w-[220px] rounded-full border border-neutral-300 bg-white px-8 py-3 text-sm font-semibold text-neutral-700 transition hover:border-neutral-400 hover:bg-neutral-50"
+          >
+            {t('booking.annexSkipStep')}
+          </button>
+        </div>
       </div>
       )}
 
