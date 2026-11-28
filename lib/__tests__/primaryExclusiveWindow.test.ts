@@ -370,7 +370,7 @@ function createLockingSupabase(bookings: Array<{ id: string; chef_id: string; st
   }
 }
 
-describe('processExpiredPrimaryExclusiveWindows — nearby chefs email', () => {
+describe('processExpiredPrimaryExclusiveWindows — relay takeover email (#34)', () => {
   it('emails the client after 3h when they did not select a replacement chef', async () => {
     const booking = {
       id: 'booking-no-fallback',
@@ -381,20 +381,21 @@ describe('processExpiredPrimaryExclusiveWindows — nearby chefs email', () => {
       fallback_timeout_at: '2026-08-28T13:00:00.000Z',
     }
     const supabase = createLockingSupabase([booking])
-    const notified: Array<{ bookingId: string; chefFirstName: string }> = []
+    const notified: Array<{ bookingId: string }> = []
     const dispatched: unknown[] = []
 
     const result = await processExpiredPrimaryExclusiveWindows(supabase as any, {
       now: new Date('2026-08-28T13:05:00.000Z'),
       baseUrl: 'https://example.com',
       fetchExpired: async () => [booking],
+      fetchExpiredBackups: async () => [],
       dispatchFallback: async (_supabase, current) => {
         dispatched.push(current.id)
         return []
       },
       shouldNotifyClient: async () => true,
-      notifyClient: async (_supabase, current, chefFirstName) => {
-        notified.push({ bookingId: current.id, chefFirstName })
+      notifyClient: async (_supabase, current) => {
+        notified.push({ bookingId: current.id })
       },
     })
 
@@ -403,7 +404,7 @@ describe('processExpiredPrimaryExclusiveWindows — nearby chefs email', () => {
     assert.equal(result.forwarded, 0)
     assert.equal(result.notified, 1)
     assert.deepEqual(dispatched, ['booking-no-fallback'])
-    assert.deepEqual(notified, [{ bookingId: 'booking-no-fallback', chefFirstName: 'Marie' }])
+    assert.deepEqual(notified, [{ bookingId: 'booking-no-fallback' }])
     assert.equal(supabase.store.get('booking-no-fallback')?.status, 'expired')
   })
 
@@ -421,6 +422,7 @@ describe('processExpiredPrimaryExclusiveWindows — nearby chefs email', () => {
 
     const result = await processExpiredPrimaryExclusiveWindows(supabase as any, {
       fetchExpired: async () => [booking],
+      fetchExpiredBackups: async () => [],
       dispatchFallback: async () => [],
       shouldNotifyClient: async () => true,
       notifyClient: async () => {
@@ -445,6 +447,7 @@ describe('processExpiredPrimaryExclusiveWindows — nearby chefs email', () => {
 
     const result = await processExpiredPrimaryExclusiveWindows(supabase as any, {
       fetchExpired: async () => [booking],
+      fetchExpiredBackups: async () => [],
       dispatchFallback: async (_supabase, current, trigger) => {
         dispatchedTriggers.push(`${trigger}:${current.id}`)
         return [{ bookingId: 'backup-1', chefId: 'chef-2' }]
@@ -459,5 +462,36 @@ describe('processExpiredPrimaryExclusiveWindows — nearby chefs email', () => {
     assert.equal(result.forwarded, 1)
     assert.equal(result.notified, 0)
     assert.equal(notified, 0)
+  })
+
+  it('expires timed-out backup bookings and notifies when the group is exhausted', async () => {
+    const backup = {
+      id: 'backup-expired',
+      chef_id: 'chef-2',
+      email: 'client@example.com',
+      first_name: 'Paul',
+      fallback_enabled: true,
+      fallback_previous_booking_id: 'primary-1',
+      fallback_group_id: 'primary-1',
+      fallback_timeout_at: '2026-08-28T16:00:00.000Z',
+    }
+    const supabase = createLockingSupabase([backup])
+    const notified: string[] = []
+
+    const result = await processExpiredPrimaryExclusiveWindows(supabase as any, {
+      now: new Date('2026-08-28T16:05:00.000Z'),
+      fetchExpired: async () => [],
+      fetchExpiredBackups: async () => [backup],
+      dispatchFallback: async () => [],
+      shouldNotifyClient: async () => true,
+      notifyClient: async (_supabase, current) => {
+        notified.push(current.id)
+      },
+    })
+
+    assert.equal(result.backupsExpired, 1)
+    assert.equal(result.notified, 1)
+    assert.deepEqual(notified, ['backup-expired'])
+    assert.equal(supabase.store.get('backup-expired')?.status, 'expired')
   })
 })

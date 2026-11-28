@@ -354,6 +354,7 @@ export const emailSubjects = {
   bookingNewToAdmin: 'Nouvelle demande de réservation',
   bookingRefusedToClient: 'Votre demande MyTable - disponibilité du chef',
   bookingRefusedNearbyChefsToClient: 'D’autres Chefs à proximité pour votre prestation',
+  bookingRelayTakeoverToClient: 'Nous prenons le relais pour votre demande !',
   bookingAcceptedToClient: 'Réservation acceptée',
   bookingAcceptedToChef: 'Réservation acceptée',
   bookingValidatedToClient: 'Votre réservation est confirmée – paiement à venir',
@@ -552,7 +553,7 @@ export const emailTemplates = {
       <p>Vous avez été sélectionné comme <strong>chef de remplacement</strong> pour une prestation de <strong>${guestsText} convives</strong>.</p>
       <div style="background-color:#FFFBEB;border:2px solid #FBCF03;padding:18px 22px;margin:20px 0 24px 0;border-radius:8px;">
         <p style="margin:0;font-weight:700;font-size:16px;line-height:1.55;color:#111;">
-          ⏱️ Vous avez 12 heures pour répondre à cette demande de remplacement.
+          ⏱️ Vous avez 3 heures pour répondre à cette demande de remplacement.
         </p>
       </div>
       <p style="margin: 0 0 10px 0; color: #444;">
@@ -636,6 +637,26 @@ export const emailTemplates = {
     `
     return emailLayout({
       title: 'Nouvelle demande de réservation',
+      content,
+      baseUrl,
+    })
+  },
+
+  /** #34 / PDF p.28 — épuisement chaîne chefs */
+  bookingRelayTakeoverToClient: (clientFirstName: string, baseUrl?: string) => {
+    const content = `
+      <p>Bonjour ${escapeHtml(clientFirstName)},</p>
+      <p>Nous revenons vers vous concernant votre demande.</p>
+      <p>Le chef que nous vous avions initialement proposé n'ayant pas pu vous répondre dans un délai raisonnable, nous souhaitons vous éviter toute attente supplémentaire dans l'organisation de votre événement.</p>
+      <p>Pas d'inquiétude, notre équipe prend le relais et se mobilise dès maintenant pour vous trouver un autre chef qui corresponde pleinement à vos envies, à vos besoins et à votre budget.</p>
+      <p>Nous allons sélectionner jusqu'à deux profils adaptés à votre projet afin de vous permettre d'avancer sereinement dans la préparation de votre événement.</p>
+      <p>Nous revenons vers vous au plus vite !</p>
+      <p style="margin-top: 24px; padding-top: 24px; border-top: 1px solid #e8e8e8; font-size: 13px; color: #666; font-style: italic;">
+        L'équipe MyTable
+      </p>
+    `
+    return emailLayout({
+      title: 'Nous prenons le relais pour votre demande !',
       content,
       baseUrl,
     })

@@ -1,11 +1,12 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import {
   dispatchFallbackToAllBackupChefs,
+  fetchExpiredBackupResponseWindowBookings,
   fetchExpiredPrimaryExclusiveWindowBookings,
   shouldNotifyClientOfFallbackExhaustion,
   type FallbackDispatchResult,
 } from '@/lib/fallbackBookings'
-import { sendBookingRefusedClientEmail } from '@/lib/sendBookingRefusedClientEmail'
+import { sendBookingRelayTakeoverEmail } from '@/lib/sendBookingRelayTakeoverEmail'
 import { getBaseUrl } from '@/lib/utils'
 
 type AdminClient = SupabaseClient
@@ -15,33 +16,55 @@ export type ProcessExpiredPrimaryWindowsResult = {
   expired: number
   forwarded: number
   notified: number
+  backupsExpired: number
 }
 
-type ProcessExpiredPrimaryWindowsOptions = {
+type ProcessExpiredWindowsOptions = {
   now?: Date
   baseUrl?: string
   fetchExpired?: typeof fetchExpiredPrimaryExclusiveWindowBookings
+  fetchExpiredBackups?: typeof fetchExpiredBackupResponseWindowBookings
   dispatchFallback?: typeof dispatchFallbackToAllBackupChefs
   shouldNotifyClient?: typeof shouldNotifyClientOfFallbackExhaustion
-  notifyClient?: typeof sendBookingRefusedClientEmail
+  notifyClient?: typeof sendBookingRelayTakeoverEmail
+}
+
+async function expirePendingBooking(supabase: AdminClient, bookingId: string): Promise<boolean> {
+  const { data: lockedRow } = await (supabase.from('booking_requests') as any)
+    .update({ status: 'expired' })
+    .eq('id', bookingId)
+    .eq('status', 'pending')
+    .select('id')
+    .maybeSingle()
+
+  if (!lockedRow?.id) return false
+
+  await (supabase.from('decision_tokens') as any)
+    .update({ used: true })
+    .eq('booking_request_id', bookingId)
+    .eq('used', false)
+
+  return true
 }
 
 /**
  * Expire primary bookings whose 3h exclusive window has elapsed.
  * If the client selected replacement chefs, broadcast to them.
- * Otherwise (or if none could be contacted), always email the client
- * nearby-chef suggestions.
+ * Otherwise (or if none could be contacted), send the relay-takeover email (#34).
+ * Also expires backup bookings past their 3h window and notifies when the group is exhausted.
  */
 export async function processExpiredPrimaryExclusiveWindows(
   supabase: AdminClient,
-  options?: ProcessExpiredPrimaryWindowsOptions
+  options?: ProcessExpiredWindowsOptions
 ): Promise<ProcessExpiredPrimaryWindowsResult> {
   const now = options?.now ?? new Date()
   const baseUrl = options?.baseUrl ?? getBaseUrl()
   const fetchExpired = options?.fetchExpired ?? fetchExpiredPrimaryExclusiveWindowBookings
+  const fetchExpiredBackups =
+    options?.fetchExpiredBackups ?? fetchExpiredBackupResponseWindowBookings
   const dispatchFallback = options?.dispatchFallback ?? dispatchFallbackToAllBackupChefs
   const shouldNotifyClient = options?.shouldNotifyClient ?? shouldNotifyClientOfFallbackExhaustion
-  const notifyClient = options?.notifyClient ?? sendBookingRefusedClientEmail
+  const notifyClient = options?.notifyClient ?? sendBookingRelayTakeoverEmail
 
   const timedOutBookings = await fetchExpired(supabase as any, now)
 
@@ -50,26 +73,14 @@ export async function processExpiredPrimaryExclusiveWindows(
     expired: 0,
     forwarded: 0,
     notified: 0,
+    backupsExpired: 0,
   }
 
   for (const booking of timedOutBookings) {
-    const { data: lockedRow } = await (supabase.from('booking_requests') as any)
-      .update({ status: 'expired' })
-      .eq('id', booking.id)
-      .eq('status', 'pending')
-      .select('id')
-      .maybeSingle()
-
-    if (!lockedRow?.id) {
-      continue
-    }
+    const locked = await expirePendingBooking(supabase, booking.id)
+    if (!locked) continue
 
     result.expired += 1
-
-    await (supabase.from('decision_tokens') as any)
-      .update({ used: true })
-      .eq('booking_request_id', booking.id)
-      .eq('used', false)
 
     const fallbackResults: FallbackDispatchResult[] = await dispatchFallback(
       supabase as any,
@@ -83,25 +94,34 @@ export async function processExpiredPrimaryExclusiveWindows(
     }
 
     const shouldNotify = await shouldNotifyClient(supabase as any, booking)
-    if (!shouldNotify) {
-      continue
-    }
-
-    const { data: chef } = await supabase
-      .from('chefs')
-      .select('name')
-      .eq('id', booking.chef_id)
-      .single()
-
-    const chefFirstName = chef
-      ? ((chef as any).name?.split(' ')[0] || (chef as any).name)
-      : 'Chef'
+    if (!shouldNotify) continue
 
     try {
-      await notifyClient(supabase as any, booking, chefFirstName, baseUrl)
+      await notifyClient(supabase as any, booking, baseUrl)
       result.notified += 1
     } catch (emailError) {
-      console.error('[check-fallback-bookings] Error sending client email:', emailError)
+      console.error('[check-fallback-bookings] Error sending relay email:', emailError)
+    }
+  }
+
+  const timedOutBackups = await fetchExpiredBackups(supabase as any, now)
+  result.processed += timedOutBackups.length
+
+  for (const booking of timedOutBackups) {
+    const locked = await expirePendingBooking(supabase, booking.id)
+    if (!locked) continue
+
+    result.backupsExpired += 1
+    result.expired += 1
+
+    const shouldNotify = await shouldNotifyClient(supabase as any, booking)
+    if (!shouldNotify) continue
+
+    try {
+      await notifyClient(supabase as any, booking, baseUrl)
+      result.notified += 1
+    } catch (emailError) {
+      console.error('[check-fallback-bookings] Error sending relay email (backup):', emailError)
     }
   }
 

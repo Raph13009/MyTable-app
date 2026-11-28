@@ -1,15 +1,17 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
-import { FALLBACK_EXCLUSIVE_WINDOW_HOURS } from '@/lib/fallbackBookings'
+import {
+  FALLBACK_BACKUP_RESPONSE_WINDOW_HOURS,
+  FALLBACK_EXCLUSIVE_WINDOW_HOURS,
+} from '@/lib/fallbackBookings'
 import { processExpiredPrimaryExclusiveWindows } from '@/lib/processExpiredPrimaryBookings'
 
 export const dynamic = 'force-dynamic'
 
 /**
- * Cron for the primary chef exclusive window (always 3h, even without replacement chefs):
- * - If the primary request is still pending after fallback_timeout_at, mark it expired
- * - If the client selected backup chefs, broadcast to them
- * - Otherwise email the client nearby-chef suggestions
+ * Cron (#34):
+ * - Primary exclusive window 3h → expire → broadcast annexes or relay-takeover mail
+ * - Backup response window 3h → expire → relay-takeover when group exhausted
  */
 export async function GET(request: NextRequest) {
   try {
@@ -34,7 +36,8 @@ export async function GET(request: NextRequest) {
         expired: 0,
         forwarded: 0,
         notified: 0,
-        message: `Aucune demande expirée (fenêtre exclusive ${FALLBACK_EXCLUSIVE_WINDOW_HOURS}h)`,
+        backupsExpired: 0,
+        message: `Aucune demande expirée (primary ${FALLBACK_EXCLUSIVE_WINDOW_HOURS}h / annexes ${FALLBACK_BACKUP_RESPONSE_WINDOW_HOURS}h)`,
       })
     }
 
@@ -44,6 +47,7 @@ export async function GET(request: NextRequest) {
       expired: result.expired,
       forwarded: result.forwarded,
       notified: result.notified,
+      backupsExpired: result.backupsExpired,
     })
   } catch (error: any) {
     return NextResponse.json(
