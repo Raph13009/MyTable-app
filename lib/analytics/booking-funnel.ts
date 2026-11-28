@@ -11,8 +11,7 @@ export const BOOKING_STEP_NAMES = {
   1: 'service_type',
   2: 'service_details',
   3: 'additional_info',
-  4: 'personal_info',
-  5: 'account',
+  4: 'finalize',
 } as const
 
 export type BookingStepNumber = keyof typeof BOOKING_STEP_NAMES
@@ -52,7 +51,7 @@ const BUSINESS_RULE_FIELDS = new Set([
 ])
 
 export function getBookingStepName(stepNumber: number): BookingStepName | null {
-  if (stepNumber >= 1 && stepNumber <= 5) {
+  if (stepNumber >= 1 && stepNumber <= 4) {
     return BOOKING_STEP_NAMES[stepNumber as BookingStepNumber]
   }
   return null
