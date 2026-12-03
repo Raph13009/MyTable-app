@@ -75,6 +75,11 @@ export type OverviewData = {
   statusDistribution: Array<{ status: string; count: number }>
   activityBuckets: Array<{ key: string; label: string; requests: number; messages: number }>
   topChefs: Array<{ chefId: string; name: string; profilePicture: string | null; requestCount: number }>
+  byFormType?: {
+    individual: { requests: number; completed: number }
+    global: { requests: number; completed: number }
+    unknown: { requests: number; completed: number }
+  }
 }
 
 export type EmailRow = { email: string; role: 'client' | 'chef'; created_at: string | null }

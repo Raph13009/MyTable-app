@@ -51,7 +51,7 @@ const DIMENSIONS = [
     parameterName: 'step_number',
     displayName: 'Booking Step Number',
     scope: 'EVENT',
-    description: 'Booking funnel step number (1-5)',
+    description: 'Booking funnel step number (individual 1-4, global 1-3)',
   },
   {
     parameterName: 'step_name',
@@ -63,13 +63,37 @@ const DIMENSIONS = [
     parameterName: 'funnel_name',
     displayName: 'Funnel Name',
     scope: 'EVENT',
-    description: 'Funnel identifier (booking)',
+    description: 'Funnel identifier (booking | global_booking | explore_brief)',
+  },
+  {
+    parameterName: 'form_type',
+    displayName: 'Booking Form Type',
+    scope: 'EVENT',
+    description: 'individual | global',
+  },
+  {
+    parameterName: 'funnel_version',
+    displayName: 'Funnel Version',
+    scope: 'EVENT',
+    description: 'Tunnel version (4 individual, 3 global)',
+  },
+  {
+    parameterName: 'service_type',
+    displayName: 'Service Type',
+    scope: 'EVENT',
+    description: 'repas_domicile | cours_cuisine | mise_en_demeure',
   },
   {
     parameterName: 'error_type',
     displayName: 'Booking Validation Error Type',
     scope: 'EVENT',
     description: 'Generic validation error classification (no PII)',
+  },
+  {
+    parameterName: 'outcome',
+    displayName: 'Explore Brief Outcome',
+    scope: 'EVENT',
+    description: 'submitted | skipped',
   },
 ]
 

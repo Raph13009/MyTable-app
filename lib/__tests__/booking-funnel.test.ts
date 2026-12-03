@@ -35,8 +35,9 @@ describe('booking funnel helpers', () => {
 
   it('classifies validation errors without using values', () => {
     assert.equal(classifyBookingValidationError(['terms']), 'terms_not_accepted')
-    assert.equal(classifyBookingValidationError(['fullName', 'phone']), 'missing_required')
+    assert.equal(classifyBookingValidationError(['firstName']), 'missing_required')
     assert.equal(classifyBookingValidationError(['bookingDate']), 'business_rule')
+    assert.equal(classifyBookingValidationError(['fullName', 'phone']), 'business_rule')
     assert.equal(classifyBookingValidationError(['accountEmail']), 'invalid_format')
     assert.equal(classifyBookingValidationError(['password']), 'auth_invalid')
   })

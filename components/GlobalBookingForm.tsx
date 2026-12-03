@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { Button } from '@/components/ui/Button'
@@ -10,6 +10,13 @@ import LanguageSwitcher from '@/components/LanguageSwitcher'
 import { useTranslation } from '@/hooks/useTranslation'
 import { getMinBookingDate } from '@/lib/dateUtils'
 import { createClient } from '@/lib/supabase/client'
+import {
+  trackBookingCompleted,
+  trackGlobalBookingFormStarted,
+  trackGlobalBookingStepCompleted,
+  trackGlobalBookingStepView,
+  trackGlobalBookingValidationError,
+} from '@/lib/analytics/booking-funnel'
 import { EventAddressAutocomplete } from '@/components/booking/EventAddressAutocomplete'
 import { splitFullNameForBooking } from '@/lib/splitFullName'
 import {
@@ -29,6 +36,11 @@ export default function GlobalBookingForm({ serviceSlug }: GlobalBookingFormProp
 
   // Step 1 = détails, step 2 = compte (le service est déjà fixé par l’URL)
   const [page, setPage] = useState(1)
+  const funnelMeta = useMemo(
+    () => ({ service_type: serviceType }),
+    [serviceType]
+  )
+  const trackedPage = useRef<number | null>(null)
   const [budget, setBudget] = useState('')
   const [guestsCount, setGuestsCount] = useState('4')
   const [bookingDate, setBookingDate] = useState('')
@@ -75,30 +87,73 @@ export default function GlobalBookingForm({ serviceSlug }: GlobalBookingFormProp
     [isEn, page]
   )
 
+  // GTM/GA4 — funnel global 3 étapes (service URL → détails → compte)
+  useEffect(() => {
+    trackGlobalBookingFormStarted(funnelMeta)
+    trackGlobalBookingStepView({ step_number: 1, ...funnelMeta })
+    trackGlobalBookingStepCompleted({ step_number: 1, ...funnelMeta })
+    trackGlobalBookingStepView({ step_number: 2, ...funnelMeta })
+    trackedPage.current = 1
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  useEffect(() => {
+    if (page === 2 && trackedPage.current !== 2) {
+      trackGlobalBookingStepView({ step_number: 3, ...funnelMeta })
+      trackedPage.current = 2
+    }
+  }, [page, funnelMeta])
+
   const goNext = () => {
     setError('')
     if (page === 1) {
       const b = Number(budget)
       if (!Number.isFinite(b) || b < minBudget) {
+        trackGlobalBookingValidationError({
+          step_number: 2,
+          errorFields: ['budget'],
+          ...funnelMeta,
+        })
         setError(isEn ? `Minimum budget: ${minBudget} €` : `Budget minimum : ${minBudget} €`)
         return
       }
       if (!guestsCount || Number(guestsCount) < 1) {
+        trackGlobalBookingValidationError({
+          step_number: 2,
+          errorFields: ['guestsCount'],
+          ...funnelMeta,
+        })
         setError(isEn ? 'Guests required' : 'Nombre de convives requis')
         return
       }
       if (!city || !postalCode) {
+        trackGlobalBookingValidationError({
+          step_number: 2,
+          errorFields: ['city', 'postalCode'],
+          ...funnelMeta,
+        })
         setError(isEn ? 'Address required' : 'Adresse requise')
         return
       }
       if (serviceType === 'repas_domicile' && !mealTime) {
+        trackGlobalBookingValidationError({
+          step_number: 2,
+          errorFields: ['mealTime'],
+          ...funnelMeta,
+        })
         setError(isEn ? 'Meal time required' : 'Moment du repas requis')
         return
       }
       if (serviceType !== 'mise_en_demeure' && !bookingDate) {
+        trackGlobalBookingValidationError({
+          step_number: 2,
+          errorFields: ['bookingDate'],
+          ...funnelMeta,
+        })
         setError(isEn ? 'Date required' : 'Date requise')
         return
       }
+      trackGlobalBookingStepCompleted({ step_number: 2, ...funnelMeta })
       setPage(2)
     }
   }
@@ -107,6 +162,11 @@ export default function GlobalBookingForm({ serviceSlug }: GlobalBookingFormProp
     const supabase = createClient()
     if (userId) return true
     if (!email.trim() || !password) {
+      trackGlobalBookingValidationError({
+        step_number: 3,
+        errorFields: ['email', 'password'],
+        ...funnelMeta,
+      })
       setError(isEn ? 'Email and password required' : 'Email et mot de passe requis')
       return false
     }
@@ -123,6 +183,11 @@ export default function GlobalBookingForm({ serviceSlug }: GlobalBookingFormProp
     }
     const { firstName, lastName } = splitFullNameForBooking(fullName)
     if (!firstName || !phone.trim()) {
+      trackGlobalBookingValidationError({
+        step_number: 3,
+        errorFields: ['fullName', 'phone'],
+        ...funnelMeta,
+      })
       setError(isEn ? 'Name and phone required' : 'Nom et téléphone requis')
       return false
     }
@@ -161,6 +226,11 @@ export default function GlobalBookingForm({ serviceSlug }: GlobalBookingFormProp
       if (!ok) return
 
       if (!fullName.trim() || !phone.trim()) {
+        trackGlobalBookingValidationError({
+          step_number: 3,
+          errorFields: ['fullName', 'phone'],
+          ...funnelMeta,
+        })
         setError(isEn ? 'Name and phone required' : 'Nom et téléphone requis')
         return
       }
@@ -187,9 +257,20 @@ export default function GlobalBookingForm({ serviceSlug }: GlobalBookingFormProp
       })
       const data = await res.json()
       if (!res.ok) {
+        trackGlobalBookingValidationError({
+          step_number: 3,
+          errorFields: ['generic'],
+          ...funnelMeta,
+        })
         setError(data.error || 'Erreur')
         return
       }
+      trackGlobalBookingStepCompleted({ step_number: 3, ...funnelMeta })
+      trackBookingCompleted({
+        form_type: 'global',
+        service_type: serviceType,
+        booking_request_id: data.bookingIds?.[0] || data.groupId,
+      })
       router.push(data.matched > 0 ? '/dashboard?global=1' : '/dashboard?global=0')
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : 'Erreur')
