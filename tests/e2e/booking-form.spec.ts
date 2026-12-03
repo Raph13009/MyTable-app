@@ -44,19 +44,10 @@ test.describe('Formulaire de réservation - Tests E2E', () => {
     await expect(postalCodeInput).toHaveAttribute('inputmode', 'numeric')
   })
 
-  test('devrait forcer le clavier numérique pour le champ Enfants sur iOS', async ({ page }) => {
+  test('ne doit plus exposer de compteur enfants sur le tunnel individuel', async ({ page }) => {
     await page.setViewportSize({ width: 375, height: 667 })
-    await page.setUserAgent(
-      'Mozilla/5.0 (iPhone; CPU iPhone OS 14_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/14.0 Mobile/15E148 Safari/604.1'
-    )
-
-    // Naviguer vers la page 2 du formulaire
-    // (nécessite de remplir la page 1 d'abord)
-
     const childrenInput = page.locator('input[name="childrenCount"]')
-    await expect(childrenInput).toHaveAttribute('inputmode', 'numeric')
-    await expect(childrenInput).toHaveAttribute('pattern', '[0-9]*')
-    await expect(childrenInput).toHaveAttribute('type', 'number')
+    await expect(childrenInput).toHaveCount(0)
   })
 
   test('devrait afficher le message d\'erreur global si des champs sont manquants', async ({ page }) => {

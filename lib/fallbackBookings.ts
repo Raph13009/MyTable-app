@@ -7,6 +7,8 @@ import { sendEmail, emailTemplates, emailSubjects } from '@/lib/email'
 import { getServiceTypeLabel } from '@/lib/i18n/constants'
 import { formatDateForDisplay } from '@/lib/dateUtils'
 import { notifyChefFallbackBookingWhatsApp } from '@/lib/whatsapp'
+import { GLOBAL_MAX_ACCEPTED, isGlobalBookingNotes } from '@/lib/globalBooking'
+import { isManualReassignNotes, MANUAL_REASSIGN_MAX_ACCEPTED } from '@/lib/manualReassign'
 
 type AdminClient = SupabaseClient<Database>
 
@@ -14,8 +16,10 @@ type AdminClient = SupabaseClient<Database>
 export const FALLBACK_PRIMARY_EXCLUSIVE_WINDOW_HOURS = 3
 export const FALLBACK_PRIMARY_EXCLUSIVE_WINDOW_MS = FALLBACK_PRIMARY_EXCLUSIVE_WINDOW_HOURS * 60 * 60 * 1000
 
-/** Response window communicated to backup chefs (informational). */
-export const FALLBACK_BACKUP_RESPONSE_WINDOW_HOURS = 12
+/** Response window for backup chefs before the request expires (#34: 3h, same as primary). */
+export const FALLBACK_BACKUP_RESPONSE_WINDOW_HOURS = 3
+export const FALLBACK_BACKUP_RESPONSE_WINDOW_MS =
+  FALLBACK_BACKUP_RESPONSE_WINDOW_HOURS * 60 * 60 * 1000
 
 // Legacy exports for backward compatibility
 export const FALLBACK_EXCLUSIVE_WINDOW_HOURS = FALLBACK_PRIMARY_EXCLUSIVE_WINDOW_HOURS
@@ -40,9 +44,14 @@ export function getPrimaryExclusiveTimeoutAt(nowMs: number = Date.now()): string
   return new Date(nowMs + FALLBACK_PRIMARY_EXCLUSIVE_WINDOW_MS).toISOString()
 }
 
+/** ISO timestamp when a backup chef's 3h response window ends. */
+export function getBackupResponseTimeoutAt(nowMs: number = Date.now()): string {
+  return new Date(nowMs + FALLBACK_BACKUP_RESPONSE_WINDOW_MS).toISOString()
+}
+
 /**
  * Primary bookings always get a 3h exclusive window, even when the client did
- * not opt into replacement chefs. Backup broadcast bookings have no timeout.
+ * not opt into replacement chefs.
  */
 export function isPrimaryExclusiveWindowExpired(
   booking: ExclusiveWindowBooking,
@@ -61,6 +70,26 @@ export function isPrimaryExclusiveWindowExpired(
   const sentAt = Date.parse(sentAtRaw)
   if (!Number.isFinite(sentAt)) return false
   return now.getTime() - sentAt >= FALLBACK_PRIMARY_EXCLUSIVE_WINDOW_MS
+}
+
+/** Backup broadcast bookings expire after FALLBACK_BACKUP_RESPONSE_WINDOW_HOURS. */
+export function isBackupResponseWindowExpired(
+  booking: ExclusiveWindowBooking,
+  now: Date = new Date()
+): boolean {
+  if (booking.status && booking.status !== 'pending') return false
+  if (!booking.fallback_previous_booking_id) return false
+
+  if (booking.fallback_timeout_at) {
+    const timeoutAt = Date.parse(booking.fallback_timeout_at)
+    return Number.isFinite(timeoutAt) && timeoutAt <= now.getTime()
+  }
+
+  const sentAtRaw = booking.request_sent_at || booking.created_at
+  if (!sentAtRaw) return false
+  const sentAt = Date.parse(sentAtRaw)
+  if (!Number.isFinite(sentAt)) return false
+  return now.getTime() - sentAt >= FALLBACK_BACKUP_RESPONSE_WINDOW_MS
 }
 
 /**
@@ -109,6 +138,57 @@ export async function fetchExpiredPrimaryExclusiveWindowBookings(
   for (const row of [...(timedOutRows || []), ...(legacyRows || [])] as any[]) {
     if (!row?.id || byId.has(row.id)) continue
     if (!isPrimaryExclusiveWindowExpired(row, now)) continue
+    byId.set(row.id, row)
+  }
+
+  return Array.from(byId.values()).slice(0, limit)
+}
+
+/**
+ * Pending backup bookings whose 3h response window has elapsed.
+ */
+export async function fetchExpiredBackupResponseWindowBookings(
+  supabase: AdminClient,
+  now: Date = new Date(),
+  limit = 100
+): Promise<any[]> {
+  const nowIso = now.toISOString()
+  const cutoffIso = new Date(now.getTime() - FALLBACK_BACKUP_RESPONSE_WINDOW_MS).toISOString()
+
+  const { data: timedOutRows, error: timedOutError } = await supabase
+    .from('booking_requests')
+    .select('*')
+    .eq('status', 'pending')
+    .not('fallback_previous_booking_id', 'is', null)
+    .not('fallback_timeout_at', 'is', null)
+    .lt('fallback_timeout_at', nowIso)
+    .limit(limit)
+
+  if (timedOutError) {
+    throw new Error(
+      `Erreur lors de la récupération des backups timeout: ${timedOutError.message}`
+    )
+  }
+
+  const { data: legacyRows, error: legacyError } = await supabase
+    .from('booking_requests')
+    .select('*')
+    .eq('status', 'pending')
+    .not('fallback_previous_booking_id', 'is', null)
+    .is('fallback_timeout_at', null)
+    .lt('request_sent_at', cutoffIso)
+    .limit(limit)
+
+  if (legacyError) {
+    throw new Error(
+      `Erreur lors de la récupération des backups timeout sans fenêtre: ${legacyError.message}`
+    )
+  }
+
+  const byId = new Map<string, any>()
+  for (const row of [...(timedOutRows || []), ...(legacyRows || [])] as any[]) {
+    if (!row?.id || byId.has(row.id)) continue
+    if (!isBackupResponseWindowExpired(row, now)) continue
     byId.set(row.id, row)
   }
 
@@ -261,10 +341,10 @@ async function createFallbackBookingForChef(
     status: 'pending',
     request_sent_at: now.toISOString(),
     fallback_enabled: true,
-    // Broadcast phase: no further sequential queue; no exclusive timeout.
+    // Broadcast phase: no further sequential queue; 3h response window (#34).
     fallback_next_chef_ids: [],
     fallback_group_id: currentBooking.fallback_group_id || currentBooking.id,
-    fallback_timeout_at: null,
+    fallback_timeout_at: getBackupResponseTimeoutAt(now.getTime()),
     fallback_previous_booking_id: currentBooking.id,
   }
 
@@ -489,7 +569,15 @@ export async function resolveFallbackAcceptClaim(
     return { ok: true, locked: false, acceptedCount: 1 }
   }
 
-  const isPrimaryExclusive = !booking.fallback_previous_booking_id
+  const isFirstAcceptWins =
+    isGlobalBookingNotes(booking.notes) || isManualReassignNotes(booking.notes)
+  const maxAccepted = isFirstAcceptWins
+    ? isManualReassignNotes(booking.notes)
+      ? MANUAL_REASSIGN_MAX_ACCEPTED
+      : GLOBAL_MAX_ACCEPTED
+    : FALLBACK_MAX_ACCEPTED_CANDIDATES
+  // Global (#37) / reprise (#21) : parallèle, 1er acceptant — pas de fenêtre exclusive « primary ».
+  const isPrimaryExclusive = !booking.fallback_previous_booking_id && !isFirstAcceptWins
 
   if (isPrimaryExclusive) {
     await expireOtherPendingInFallbackGroup(supabase, fallbackGroupId, acceptedBookingId)
@@ -503,7 +591,7 @@ export async function resolveFallbackAcceptClaim(
     .eq('status', 'accepted')
 
   const accepted = (acceptedRows || []) as Array<{ id: string; updated_at?: string | null }>
-  const winnerIds = new Set(selectFallbackAcceptWinnerIds(accepted))
+  const winnerIds = new Set(selectFallbackAcceptWinnerIds(accepted, maxAccepted))
 
   if (!winnerIds.has(acceptedBookingId)) {
     // Lost the race against earlier accepts — revert this claim.
@@ -538,7 +626,7 @@ export async function resolveFallbackAcceptClaim(
       .eq('used', false)
   }
 
-  if (winnerIds.size >= FALLBACK_MAX_ACCEPTED_CANDIDATES) {
+  if (winnerIds.size >= maxAccepted) {
     await expireOtherPendingInFallbackGroup(supabase, fallbackGroupId, acceptedBookingId)
     return { ok: true, locked: true, acceptedCount: winnerIds.size }
   }

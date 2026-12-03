@@ -1,0 +1,29 @@
+# MyTable · Plan Cursor pour la mise à jour fin 2026
+
+## Mode autonome
+
+Le [suivi GitHub #42](https://github.com/Raph13009/MyTable-app/issues/42) est la liste de référence. En mode **AUTO**, lancer une seule session coordinatrice pour le reste du chantier. Elle prend en charge le prochain ticket disponible, le livre dans `end-2026`, puis recommence jusqu’à épuiser les tâches réalisables. Elle intègre les PR conformes dans `end-2026` sans validation manuelle intermédiaire. Raphaël fait une recette groupée à la fin et décide de la fusion dans `main` et de la mise en production.
+
+1. Relire `AGENTS.md`, #42, les issues, les réservations et les PR ouvertes ou fusionnées, puis synchroniser `origin/end-2026`. Vérifier #24, #32 et #27 à partir de leurs PR intégrées. Les reprendre uniquement si une vérification révèle un écart concret.
+2. Prendre uniquement les tickets libres. Poster `RÉSERVÉ · Cursor AUTO · <branche>` avant de modifier le code. Respecter toute réservation active de Cursor B ou d’une autre session. En cas de doute sur la propriété, passer au prochain ticket et demander à Raphaël. Pour lancer plusieurs sessions, Raphaël alloue à chacune des numéros distincts à l’avance et séquence les zones de code partagées. Une seule session gère la file AUTO.
+3. Prendre les dépendances dans l’ordre du #42. Le tunnel individuel #30 précède #31, #29 et #35. Aligner #34 et #37 sur les délais réels, puis exercer ensemble #21, #33 et les parcours d’attribution. #39 se valide sur les deux tunnels. Si une pièce ou une décision bloque un ticket, continuer sur toute autre tâche indépendante.
+4. Pour chaque issue, confronter les critères aux sources et au code actuel. Ouvrir effectivement les maquettes et rendre les pages annotées pertinentes pour lire les flèches. Vérifier l’accès aux sources avant de coder le rendu. Le lien Library peut demander un accès que Cursor n’a pas. Dans ce cas, demander le fichier ou les pages exactes à Raphaël. Les exemples statiques de la maquette cèdent devant les décisions produit explicites.
+5. Si une source obligatoire manque, si les flèches restent ambiguës ou si les références se contredisent, poster `BLOQUÉ` avec le fichier/page, l’écart, la question précise et les conséquences des options. Ne pas inventer de maquette, de texte, de règle métier ou de validation. Garder les questions regroupées dans #42 et demander directement à Raphaël s’il faut trancher. Si seul un sous-ensemble est indépendant, le déclarer comme tel et garder le reste ouvert. Décider en autonomie les détails techniques réversibles qui ne changent pas le résultat produit.
+6. Une fois les vérifications passées, pousser une branche par ticket et ouvrir une PR `Refs #XX` vers `end-2026`. Relire le diff et vérifier les checks requis dans GitHub. Corriger et relancer les vérifications en cas d’échec lié au ticket. Une fois la PR conforme, la fusionner dans `end-2026`. Si un contrôle requis, une protection de branche, une dépendance ou une preuve manquante empêche la fusion, laisser la PR ouverte avec le détail et avancer ailleurs.
+
+## Vérifications avant intégration
+
+- Pour chaque critère d’acceptation, indiquer dans la PR la preuve correspondante et le résultat réel. Distinguer vérifié, échec, non applicable et non vérifiable. Ne jamais déclarer réussi un test non exécuté. Exécuter lint et les tests pertinents selon `AGENTS.md`. Pour les chantiers transverses, lancer également les vérifications globales pertinentes et le build. Comparer à la base les échecs préexistants.
+- Tester par le vrai point d’entrée. Pour l’UI, comparer au PDF ou à la maquette avec captures desktop/mobile et contrôler FR/EN. Pour les formulaires, couvrir saisie, validation, retour et double soumission. Pour les changements serveur, couvrir autorisations, historique, délais, retries et concurrence selon le ticket. Vérifier que les cas d’erreur ne laissent pas d’état partiel.
+- Utiliser environnement local ou préprod et données de test. Pour e-mails, WhatsApp, Stripe, cron et migrations, utiliser les dispositifs de test ou les simulacres adaptés. Garder les opérations de production, la bascule WordPress et la publication GA4/GTM pour la livraison approuvée. Documenter précisément les étapes externes à effectuer et la preuve disponible.
+- Si le résultat attendu d’un critère essentiel est impossible à vérifier, le ticket reste à valider. Un obstacle d’environnement se diagnostique et se retente sans contourner les contrôles du dépôt.
+
+## Branches et suivi
+
+- Partir de `origin/end-2026` à jour. Créer une branche `mytable-2026/issue-XX-sujet` par ticket, dans un worktree propre ou un environnement Cursor isolé. Intégrer par PR. Préserver les changements des autres sessions.
+- En mode manuel, demander le feu vert avant la fusion. En mode AUTO, appliquer les critères de fusion ci-dessus. Une preview peut partir d’une PR brouillon.
+- Après confirmation GitHub **Merged**, supprimer la branche du ticket si elle ne contient aucun travail à récupérer et si GitHub ne l’a pas déjà supprimée. Retirer le worktree propre et nettoyer la branche locale. Conserver les branches des PR non fusionnées. Poster `INTÉGRÉ · PR #…` et mettre à jour #42. Garder les tickets ouverts jusqu’à la livraison dans `main`.
+
+## Remise finale à Raphaël
+
+Quand tous les tickets réalisables sont intégrés, rejouer la recette du #42 sur `end-2026` et ouvrir une PR brouillon vers `main` pour revue. Fournir le tableau tickets/PR/statuts, les tests et leurs résultats, les preuves visuelles, les questions encore ouvertes et les étapes de mise en production. Ajouter une courte checklist de recette produit dans l’ordre des parcours, avec les résultats attendus. Si des tickets restent bloqués, les nommer explicitement et laisser la PR brouillon. La fusion dans `main` et le déploiement attendent le feu vert de Raphaël.

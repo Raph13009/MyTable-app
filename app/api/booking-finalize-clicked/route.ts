@@ -99,10 +99,18 @@ export async function POST(request: NextRequest) {
       }
     }
     
-    // Calculer le montant total
+    // Calculer le montant total (#28 menu_lines)
+    const { resolveBookingMenuLines } = await import('@/lib/bookingMenuLines')
     const menuPrice = (bookingRequest as any).menus?.price || 0
     const guestsCount = (bookingRequest as any).guests_count || 0
     const childrenCount = (bookingRequest as any).children_count || 0
+    const menuLines = resolveBookingMenuLines({
+      menuLines: (bookingRequest as any).menu_lines,
+      menuId: (bookingRequest as any).menu_id,
+      menuName: (bookingRequest as any).menus?.name,
+      menuPrice,
+      guestsCount,
+    })
     const totalAmount = calculateBookingTotal(serviceType, {
       menuPrice,
       guestsCount,
@@ -113,6 +121,7 @@ export async function POST(request: NextRequest) {
         : 0,
       isPriceCustom: (bookingRequest as any).is_price_custom,
       extras,
+      menuLines,
     })
 
     // Formater les dates

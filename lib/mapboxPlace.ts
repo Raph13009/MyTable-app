@@ -71,6 +71,40 @@ function normalizeFrCityKey(s: string): string {
     .trim()
 }
 
+/** Code postal par défaut pour une ville FR connue (ex. Lyon → 69001). */
+export function defaultPostalCodeForFrenchCity(city: string): string | null {
+  const key = normalizeFrCityKey(city)
+  if (!key) return null
+  return FR_CITY_DEFAULT_POSTCODE[key] ?? null
+}
+
+/**
+ * Résout un code postal FR à partir d’un nom de ville.
+ * Table locale d’abord, sinon API Adresse (data.gouv) — pas de dépendance Mapbox.
+ */
+export async function lookupFrenchCityPostalCode(
+  city: string,
+  signal?: AbortSignal
+): Promise<string | null> {
+  const known = defaultPostalCodeForFrenchCity(city)
+  if (known) return known
+
+  const q = city.trim()
+  if (q.length < 2) return null
+
+  try {
+    const url = `https://api-adresse.data.gouv.fr/search/?q=${encodeURIComponent(q)}&type=municipality&limit=1`
+    const res = await fetch(url, { signal })
+    if (!res.ok) return null
+    const payload = await res.json()
+    const feature = Array.isArray(payload?.features) ? payload.features[0] : null
+    const postcode = feature?.properties?.postcode
+    return typeof postcode === 'string' && /^\d{5}$/.test(postcode) ? postcode : null
+  } catch {
+    return null
+  }
+}
+
 function isPlaceFeature(feature: MapboxGeocodeFeature): boolean {
   if (feature.place_type?.some((t) => t === 'place')) return true
   if ((feature.id || '').startsWith('place.')) return true

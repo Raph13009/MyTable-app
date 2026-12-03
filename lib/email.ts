@@ -354,7 +354,9 @@ export const emailSubjects = {
   bookingNewToAdmin: 'Nouvelle demande de réservation',
   bookingRefusedToClient: 'Votre demande MyTable - disponibilité du chef',
   bookingRefusedNearbyChefsToClient: 'D’autres Chefs à proximité pour votre prestation',
-  bookingAcceptedToClient: 'Réservation acceptée',
+  bookingRelayTakeoverToClient: 'Nous prenons le relais pour votre demande !',
+  bookingAcceptedToClient: 'Un chef est disponible pour votre événement !',
+  bookingManualMatchToClient: 'Bonne nouvelle, nous avons trouvé votre chef !',
   bookingAcceptedToChef: 'Réservation acceptée',
   bookingValidatedToClient: 'Votre réservation est confirmée – paiement à venir',
   bookingValidatedToChef: getBookingValidatedToChefSubject('fr'), // Utilise i18n
@@ -533,7 +535,8 @@ export const emailTemplates = {
     bookingDetails: any,
     acceptUrl: string,
     refuseUrl: string,
-    baseUrl?: string
+    baseUrl?: string,
+    options?: { omitCountdown?: boolean; omitRaceParagraphs?: boolean }
   ) => {
     const detailsHtml = buildBookingDetailsHtml({
       ...bookingDetails,
@@ -547,14 +550,23 @@ export const emailTemplates = {
       ? `${bookingDetails.estimatedTotalPrice.toFixed(2)} €`
       : (bookingDetails.totalPrice ? `${bookingDetails.totalPrice.toFixed(2)} €` : 'non communiqué')
 
+    // #21 / PDF p.30 : reprise manuelle — sans encadré compteur ni phrases « 2 premiers ».
+    const countdownHtml = options?.omitCountdown
+      ? ''
+      : `<div style="background-color:#FFFBEB;border:2px solid #FBCF03;padding:18px 22px;margin:20px 0 24px 0;border-radius:8px;">
+        <p style="margin:0;font-weight:700;font-size:16px;line-height:1.55;color:#111;">
+          ⏱️ Vous avez 3 heures pour répondre à cette demande de remplacement.
+        </p>
+      </div>`
+    const raceHtml = options?.omitRaceParagraphs
+      ? ''
+      : `<p>Cette demande est également envoyée à d'autres chefs qualifiés à proximité.</p>
+      <p><strong>Les 2 premiers chefs qui acceptent deviennent candidats.</strong> Le client choisira ensuite entre eux. Si le bouton n'aboutit pas, c'est que deux chefs ont déjà confirmé avant vous.</p>`
+
     const content = `
       <p>Bonjour ${chefName},</p>
       <p>Vous avez été sélectionné comme <strong>chef de remplacement</strong> pour une prestation de <strong>${guestsText} convives</strong>.</p>
-      <div style="background-color:#FFFBEB;border:2px solid #FBCF03;padding:18px 22px;margin:20px 0 24px 0;border-radius:8px;">
-        <p style="margin:0;font-weight:700;font-size:16px;line-height:1.55;color:#111;">
-          ⏱️ Vous avez 12 heures pour répondre à cette demande de remplacement.
-        </p>
-      </div>
+      ${countdownHtml}
       <p style="margin: 0 0 10px 0; color: #444;">
         Le Chef initialement prévu pour ce client n'est plus disponible. <strong>Tentez votre chance&nbsp;!</strong>
       </p>
@@ -564,8 +576,7 @@ export const emailTemplates = {
       </p>
       <p><strong>Budget par personne :</strong> ${budgetPerPersonText}<br/>
       <strong>Budget total estimé :</strong> ${totalBudgetText}</p>
-      <p>Cette demande est également envoyée à d'autres chefs qualifiés à proximité.</p>
-      <p><strong>Les 2 premiers chefs qui acceptent deviennent candidats.</strong> Le client choisira ensuite entre eux. Si le bouton n'aboutit pas, c'est que deux chefs ont déjà confirmé avant vous.</p>
+      ${raceHtml}
       ${detailsHtml}
       <p>Merci de répondre rapidement :</p>
     `
@@ -636,6 +647,26 @@ export const emailTemplates = {
     `
     return emailLayout({
       title: 'Nouvelle demande de réservation',
+      content,
+      baseUrl,
+    })
+  },
+
+  /** #34 / PDF p.28 — épuisement chaîne chefs */
+  bookingRelayTakeoverToClient: (clientFirstName: string, baseUrl?: string) => {
+    const content = `
+      <p>Bonjour ${escapeHtml(clientFirstName)},</p>
+      <p>Nous revenons vers vous concernant votre demande.</p>
+      <p>Le chef que nous vous avions initialement proposé n'ayant pas pu vous répondre dans un délai raisonnable, nous souhaitons vous éviter toute attente supplémentaire dans l'organisation de votre événement.</p>
+      <p>Pas d'inquiétude, notre équipe prend le relais et se mobilise dès maintenant pour vous trouver un autre chef qui corresponde pleinement à vos envies, à vos besoins et à votre budget.</p>
+      <p>Nous allons sélectionner jusqu'à deux profils adaptés à votre projet afin de vous permettre d'avancer sereinement dans la préparation de votre événement.</p>
+      <p>Nous revenons vers vous au plus vite !</p>
+      <p style="margin-top: 24px; padding-top: 24px; border-top: 1px solid #e8e8e8; font-size: 13px; color: #666; font-style: italic;">
+        L'équipe MyTable
+      </p>
+    `
+    return emailLayout({
+      title: 'Nous prenons le relais pour votre demande !',
       content,
       baseUrl,
     })
@@ -713,18 +744,73 @@ export const emailTemplates = {
     })
   },
 
-  bookingAcceptedToClient: (clientName: string, chefFirstName: string, chefLastName: string, _chatUrl: string, baseUrl?: string) => {
-    const loginUrl = baseUrl ? `${baseUrl}/login` : '/login'
+  /**
+   * #33 / PDF p.34 — acceptation chef (profil partiel OK : sections omises si absentes).
+   * variant 'manual' → trame reprise p.29.
+   */
+  bookingAcceptedToClient: (
+    clientFirstName: string,
+    chefFirstName: string,
+    _chefLastName: string,
+    chatUrl: string,
+    baseUrl?: string,
+    profile?: {
+      profilePicture?: string | null
+      portraitUrl?: string | null
+      galleryUrls?: string[] | null
+      variant?: 'accept' | 'manual'
+    }
+  ) => {
+    const loginNext = chatUrl || `${getBaseUrl(baseUrl)}/`
+    const loginUrl = `${getBaseUrl(baseUrl)}/login?next=${encodeURIComponent(
+      loginNext.startsWith('http') ? new URL(loginNext).pathname + new URL(loginNext).search : loginNext
+    )}`
+    const variant = profile?.variant || 'accept'
+    const avatar = profile?.profilePicture?.trim()
+    const portrait = profile?.portraitUrl?.trim()
+    const gallery = (profile?.galleryUrls || []).filter((u) => typeof u === 'string' && u.trim()).slice(0, 4)
+
+    const avatarHtml = avatar
+      ? `<div style="text-align:center;margin:16px 0;"><img src="${escapeHtml(avatar)}" alt="" width="96" height="96" style="border-radius:48px;object-fit:cover;display:inline-block;" /></div>`
+      : ''
+    const portraitHtml = portrait
+      ? `<p style="margin:12px 0 6px;font-weight:600;">Portrait de ${escapeHtml(chefFirstName)}</p>
+         <div style="margin:0 0 16px;"><img src="${escapeHtml(portrait)}" alt="" style="max-width:100%;border-radius:8px;display:block;" /></div>`
+      : ''
+    const galleryHtml =
+      gallery.length > 0
+        ? `<div style="margin:12px 0 20px;">${gallery
+            .map(
+              (url) =>
+                `<img src="${escapeHtml(url)}" alt="" width="140" height="105" style="object-fit:cover;border-radius:6px;margin:4px;display:inline-block;" />`
+            )
+            .join('')}</div>`
+        : ''
+
+    const intro =
+      variant === 'manual'
+        ? `<p>Bonne nouvelle ! Nous avons trouvé un chef pour votre événement : Chef <strong>${escapeHtml(chefFirstName)}</strong> !</p>
+           <p>Il a bien pris connaissance de votre demande et est dès à présent disponible pour échanger avec vous.</p>`
+        : `<p>Bonne nouvelle ! Chef <strong>${escapeHtml(chefFirstName)}</strong> est disponible pour vous accompagner sur votre événement à venir !</p>`
+
     const content = `
-      <p>Bonjour ${clientName},</p>
-      <p>Excellente nouvelle ! Votre demande de réservation a été acceptée par le Chef <strong>${chefFirstName} ${chefLastName}</strong>.</p>
-      <p>Connectez-vous pour échanger avec votre chef depuis votre espace de conversation.</p>
+      <p>Bonjour ${escapeHtml(clientFirstName)},</p>
+      ${intro}
+      ${avatarHtml}
+      ${portraitHtml}
+      ${galleryHtml}
+      <p>Le chef a pris connaissance de votre demande et se tient à votre disposition pour échanger avec vous. Vous pouvez dès maintenant lui écrire directement via notre messagerie sécurisée afin de discuter du menu, de vos envies et de tous les détails de votre événement.</p>
+      <p>Nous avons hâte de vous aider à concrétiser ce moment !<br/>À très bientôt,</p>
+      <p style="margin-top:8px;font-size:13px;color:#666;font-style:italic;">L'équipe MyTable</p>
     `
     return emailLayout({
-      title: 'Réservation acceptée',
+      title:
+        variant === 'manual'
+          ? 'Bonne nouvelle, nous avons trouvé votre chef !'
+          : 'Un chef est disponible pour votre événement !',
       content,
       cta: {
-        text: 'Se connecter',
+        text: 'Échanger avec le chef',
         url: loginUrl,
         variant: 'yellow',
       },

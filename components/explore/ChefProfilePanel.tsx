@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import { useTranslation } from '@/hooks/useTranslation'
 import { trackEvent } from '@/lib/analytics/track'
 import {
+  ChefProfileMenu,
   ChefProfilePayload,
   fetchChefProfile,
   galleryUrls,
@@ -13,60 +14,111 @@ import {
 import { getOptimizedSupabaseImageUrl } from '@/lib/image-utils'
 import { ExploreChef } from './types'
 import { FramedPhoto } from './FramedPhoto'
+import {
+  buildBookHrefWithEventBrief,
+  type ExploreEventBrief,
+} from '@/lib/exploreEventBrief'
 
 interface ChefProfilePanelProps {
   chef: ExploreChef
-  variant: 'drawer' | 'sheet'
+  /** drawer = overlay map (left). pane = fills list column. sheet = mobile. */
+  variant: 'drawer' | 'pane' | 'sheet'
   onClose: () => void
-  /** Extra top inset so the sheet sits below a floating search/lang overlay. Mobile sheet only. */
   sitBelowOverlay?: boolean
+  eventBrief?: ExploreEventBrief | null
 }
 
-function formatPrice(price: number | null, locale: string): string | null {
-  if (typeof price !== 'number' || !Number.isFinite(price)) return null
-  return locale === 'en' ? `From ${Math.round(price)}€` : `À partir de ${Math.round(price)}€`
+type MenuCourse = { label: string; body: string }
+
+function firstNameOf(name: string): string {
+  return (name || '').trim().split(/\s+/)[0] || ''
 }
 
-function formatGuests(minGuests: number | null, maxGuests: number | null, locale: string): string | null {
-  const isFr = locale !== 'en'
-  if (typeof minGuests === 'number' && typeof maxGuests === 'number') {
-    return isFr ? `${minGuests}–${maxGuests} pers.` : `${minGuests}–${maxGuests} guests`
+function cuisinePastilles(cuisine: string | null): string[] {
+  if (!cuisine) return []
+  return cuisine
+    .split(/[,/·|]/)
+    .map((part) => part.trim())
+    .filter(Boolean)
+}
+
+/** Prefer structured Entrées/Plat/Dessert blocks when present in free description (#24). */
+function parseMenuCourses(description: string | null, locale: string): MenuCourse[] {
+  if (!description?.trim()) return []
+  const text = description.trim()
+  const labels =
+    locale === 'en'
+      ? [
+          { key: 'starters', re: /(?:^|\n)\s*(?:starters?|entr(?:ée|ee)s?)\s*[:：\-–]?\s*/i },
+          { key: 'main', re: /(?:^|\n)\s*(?:mains?|plat(?:s)?)\s*[:：\-–]?\s*/i },
+          { key: 'dessert', re: /(?:^|\n)\s*(?:desserts?)\s*[:：\-–]?\s*/i },
+        ]
+      : [
+          { key: 'starters', re: /(?:^|\n)\s*(?:entr(?:ée|ee)s?)\s*[:：\-–]?\s*/i },
+          { key: 'main', re: /(?:^|\n)\s*(?:plats?)\s*[:：\-–]?\s*/i },
+          { key: 'dessert', re: /(?:^|\n)\s*(?:desserts?)\s*[:：\-–]?\s*/i },
+        ]
+
+  const hits: Array<{ key: string; index: number; length: number }> = []
+  for (const label of labels) {
+    const match = label.re.exec(text)
+    if (match) hits.push({ key: label.key, index: match.index, length: match[0].length })
   }
-  if (typeof minGuests === 'number') return isFr ? `Dès ${minGuests} pers.` : `From ${minGuests} guests`
-  if (typeof maxGuests === 'number') return isFr ? `Jusqu’à ${maxGuests} pers.` : `Up to ${maxGuests} guests`
-  return null
+  if (hits.length < 2) return []
+
+  hits.sort((a, b) => a.index - b.index)
+  const titleByKey: Record<string, string> =
+    locale === 'en'
+      ? { starters: 'Starters', main: 'Main', dessert: 'Dessert' }
+      : { starters: 'Entrées', main: 'Plat', dessert: 'Dessert' }
+
+  return hits
+    .map((hit, i) => {
+      const start = hit.index + hit.length
+      const end = i + 1 < hits.length ? hits[i + 1].index : text.length
+      const body = text.slice(start, end).trim().replace(/^[\n\-–•]+/, '').trim()
+      if (!body) return null
+      return { label: titleByKey[hit.key] || hit.key, body }
+    })
+    .filter((item): item is MenuCourse => !!item)
 }
 
-function formatRadius(km: number | null, locale: string): string | null {
-  if (typeof km !== 'number' || !Number.isFinite(km)) return null
-  return locale === 'en' ? `${km} km radius` : `Rayon ${km} km`
+function formatPricePerPerson(price: number | null, locale: string): string | null {
+  if (typeof price !== 'number' || !Number.isFinite(price)) return null
+  return locale === 'en' ? `${Math.round(price)}€ / guest` : `${Math.round(price)} €/pers.`
 }
 
-function formatChefName(name: string): string {
-  const trimmed = (name || '').trim()
-  return trimmed || 'Chef'
-}
-
-export function ChefProfilePanel({ chef, variant, onClose, sitBelowOverlay = false }: ChefProfilePanelProps) {
+export function ChefProfilePanel({
+  chef,
+  variant,
+  onClose,
+  sitBelowOverlay = false,
+  eventBrief = null,
+}: ChefProfilePanelProps) {
   const router = useRouter()
   const { t, locale } = useTranslation()
   const closeButtonRef = useRef<HTMLButtonElement | null>(null)
+  const menusTrackRef = useRef<HTMLDivElement | null>(null)
   const [profile, setProfile] = useState<ChefProfilePayload | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(false)
   const [activeImage, setActiveImage] = useState(0)
-  const [menusExpanded, setMenusExpanded] = useState(false)
+  const [lightboxOpen, setLightboxOpen] = useState(false)
   const [contactLoading, setContactLoading] = useState(false)
-  const scrollRef = useRef<HTMLDivElement | null>(null)
-  const swipeOrigin = useRef<{ x: number; y: number } | null>(null)
-  const swipeAxis = useRef<'x' | 'y' | null>(null)
+  const [menuIndex, setMenuIndex] = useState(0)
+
+  const firstName = firstNameOf(chef.name) || t('explore.fallbackChefName')
+  const displayName = firstNameOf(chef.name) ? `Chef ${firstName}` : t('explore.fallbackChefName')
+  const isSheet = variant === 'sheet'
+  const isPane = variant === 'pane'
 
   useEffect(() => {
     let cancelled = false
     setLoading(true)
     setError(false)
     setActiveImage(0)
-    setMenusExpanded(false)
+    setLightboxOpen(false)
+    setMenuIndex(0)
     setProfile(null)
     fetchChefProfile(chef.slug)
       .then((data) => {
@@ -85,18 +137,10 @@ export function ChefProfilePanel({ chef, variant, onClose, sitBelowOverlay = fal
     }
   }, [chef.slug, variant])
 
-  useEffect(() => {
-    closeButtonRef.current?.focus()
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose()
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [onClose])
-
-  const cuisine =
+  const cuisineRaw =
     (locale === 'en' ? chef.cuisineTypeEn || chef.cuisineType : chef.cuisineType || chef.cuisineTypeEn) ||
     t('explore.signatureCuisine')
+  const pastilles = cuisinePastilles(cuisineRaw)
   const images = useMemo(() => {
     if (profile) {
       const urls = galleryUrls(profile)
@@ -107,14 +151,42 @@ export function ChefProfilePanel({ chef, variant, onClose, sitBelowOverlay = fal
     return []
   }, [profile, chef.heroImage, chef.image])
   const portrait = profile ? resolvePortrait(profile, locale) : null
-  const priceLabel = formatPrice(profile?.minPrice ?? chef.minPrice, locale)
-  const guestsLabel = formatGuests(profile?.minGuests ?? chef.minGuests, profile?.maxGuests ?? chef.maxGuests, locale)
-  const radiusLabel = formatRadius(profile?.availabilityRadiusKm ?? chef.availabilityRadiusKm, locale)
-  const city = profile?.city || chef.city
+  const minPrice = profile?.minPrice ?? chef.minPrice
+  const minGuests = profile?.minGuests ?? chef.minGuests
   const menus = profile?.menus ?? []
-  const visibleMenus = menusExpanded || menus.length <= 3 ? menus : menus.slice(0, 2)
-  const hero = images[activeImage] || chef.heroImage || chef.image
-  const isSheet = variant === 'sheet'
+  const avatarUrl = profile?.profilePicture || chef.avatarImage || chef.image
+  const hero = images[activeImage] || null
+  const sideImages = images.slice(1, 3)
+  const imageCount = images.length
+
+  const handleClose = () => {
+    trackEvent('chef_profile_closed', { chef_id: chef.id, chef_slug: chef.slug, source: variant })
+    onClose()
+  }
+
+  useEffect(() => {
+    closeButtonRef.current?.focus()
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        if (lightboxOpen) {
+          setLightboxOpen(false)
+          return
+        }
+        handleClose()
+      }
+      if (!lightboxOpen || imageCount < 2) return
+      if (event.key === 'ArrowRight') {
+        event.preventDefault()
+        setActiveImage((index) => (index + 1) % imageCount)
+      }
+      if (event.key === 'ArrowLeft') {
+        event.preventDefault()
+        setActiveImage((index) => (index - 1 + imageCount) % imageCount)
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [lightboxOpen, imageCount, onClose, chef.id, chef.slug, variant])
 
   const handleContact = () => {
     if (contactLoading) return
@@ -124,263 +196,526 @@ export function ChefProfilePanel({ chef, variant, onClose, sitBelowOverlay = fal
       chef_slug: chef.slug,
       source: variant,
     })
-    router.push(`/book/${chef.slug}`)
+    router.push(buildBookHrefWithEventBrief(chef.slug || chef.id, eventBrief))
   }
 
-  const goToSwipeImage = (deltaX: number) => {
-    if (images.length < 2 || Math.abs(deltaX) < 32) return
-    setActiveImage((index) => (index + (deltaX < 0 ? 1 : -1) + images.length) % images.length)
+  const openLightbox = (index: number) => {
+    if (!images[index]) return
+    setActiveImage(index)
+    setLightboxOpen(true)
   }
 
-  const handleClose = () => {
-    trackEvent('chef_profile_closed', { chef_id: chef.id, chef_slug: chef.slug, source: variant })
-    onClose()
+  const scrollMenus = (dir: -1 | 1) => {
+    const track = menusTrackRef.current
+    if (!track || !track.firstElementChild) return
+    const card = track.firstElementChild as HTMLElement
+    const step = card.offsetWidth + 18
+    track.scrollBy({ left: step * dir, behavior: 'smooth' })
+  }
+
+  const onMenusScroll = () => {
+    const track = menusTrackRef.current
+    if (!track || !track.firstElementChild) return
+    const card = track.firstElementChild as HTMLElement
+    const step = card.offsetWidth + 18
+    setMenuIndex(Math.min(Math.round(track.scrollLeft / step), Math.max(menus.length - 1, 0)))
   }
 
   const shellClass = isSheet
-    ? `pointer-events-auto absolute inset-x-0 bottom-0 z-50 flex flex-col rounded-t-[24px] bg-transparent shadow-[0_-10px_28px_rgba(0,0,0,0.16)] ${
-        sitBelowOverlay ? 'top-[4.25rem]' : 'top-4'
+    ? `pointer-events-auto absolute inset-x-0 bottom-0 z-50 flex flex-col rounded-t-[24px] bg-white shadow-[0_-10px_28px_rgba(0,0,0,0.16)] ${
+        sitBelowOverlay ? 'top-[4.25rem]' : 'top-[3dvh]'
       }`
-    : 'pointer-events-auto absolute inset-y-0 left-0 z-40 flex h-full w-[min(440px,100%)] flex-col overflow-hidden border-r border-[#EAEAEA] bg-white shadow-[18px_0_40px_rgba(0,0,0,0.08)] lg:w-[min(440px,42vw)]'
+    : isPane
+      ? 'pointer-events-auto relative flex h-full w-full flex-col overflow-hidden border-r border-[#E8E6E1] bg-white'
+      : 'pointer-events-auto absolute inset-y-0 left-0 z-40 flex h-full w-[min(560px,100%)] flex-col overflow-hidden border-r border-[#E8E6E1] bg-white shadow-[18px_0_40px_rgba(26,35,50,0.08)] lg:w-[min(560px,48vw)]'
 
-  const closeButtonClass =
-    'absolute left-3.5 top-3.5 inline-flex h-11 w-11 items-center justify-center rounded-full bg-white/90 text-[#111111] shadow-[0_4px_14px_rgba(0,0,0,0.16)]'
-
-  const closeButton = (zClass: string) => (
-    <button
-      ref={closeButtonRef}
-      type="button"
-      onClick={handleClose}
-      className={`${closeButtonClass} ${zClass}`}
-      aria-label={t('common.close')}
-    >
-      <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
-        <path d="M6 6l12 12M18 6L6 18" strokeLinecap="round" />
-      </svg>
-    </button>
-  )
+  const goodToKnowItems = [
+    { key: 'ingredients', icon: IconIngredients },
+    { key: 'service', icon: IconService },
+    { key: 'kitchen', icon: IconKitchen },
+    { key: 'allergies', icon: IconAllergies },
+    { key: 'payment', icon: IconPayment },
+    { key: 'cancellation', icon: IconCancel },
+  ] as const
 
   return (
-    <aside
-      className={shellClass}
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="chef-profile-title"
-    >
-      <div
-        className={
-          isSheet
-            ? 'relative flex h-full min-h-0 flex-1 flex-col overflow-hidden rounded-t-[24px] bg-white'
-            : 'flex h-full min-h-0 flex-1 flex-col overflow-hidden'
-        }
-      >
+    <aside className={shellClass} role="dialog" aria-modal="true" aria-labelledby="chef-profile-title">
+      <div className="relative flex h-full min-h-0 flex-1 flex-col overflow-hidden rounded-t-[24px] bg-white lg:rounded-none">
         {isSheet && (
-          <div
-            className="pointer-events-none absolute inset-x-0 top-0 z-20 flex justify-center pt-3"
-            aria-hidden
-          >
-            <div className="h-1 w-12 rounded-full bg-white/85 shadow-[0_1px_3px_rgba(0,0,0,0.28)]" />
+          <div className="pointer-events-none absolute inset-x-0 top-0 z-20 flex justify-center pt-3" aria-hidden>
+            <div className="h-1 w-12 rounded-full bg-[#D8D8D8]" />
           </div>
         )}
-        {isSheet && closeButton('z-20')}
 
-        <div ref={scrollRef} className="explore-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain">
-        <div
-          className={`relative w-full select-none touch-pan-y bg-white px-5 pt-5 ${isSheet ? 'pb-8' : 'pb-6'} ${
-            images.length > 1 ? 'cursor-grab active:cursor-grabbing' : ''
-          }`}
-          onDragStart={(event) => event.preventDefault()}
-          onPointerDown={(event) => {
-            if (images.length < 2) return
-            if ((event.target as HTMLElement).closest('button')) return
-            swipeOrigin.current = { x: event.clientX, y: event.clientY }
-            swipeAxis.current = null
-            event.currentTarget.setPointerCapture(event.pointerId)
-          }}
-          onPointerMove={(event) => {
-            if (!swipeOrigin.current) return
-            const dx = event.clientX - swipeOrigin.current.x
-            const dy = event.clientY - swipeOrigin.current.y
-            if (!swipeAxis.current && (Math.abs(dx) > 8 || Math.abs(dy) > 8)) {
-              swipeAxis.current = Math.abs(dx) >= Math.abs(dy) ? 'x' : 'y'
-            }
-          }}
-          onPointerUp={(event) => {
-            if (!swipeOrigin.current) return
-            const dx = event.clientX - swipeOrigin.current.x
-            const axis = swipeAxis.current
-            swipeOrigin.current = null
-            swipeAxis.current = null
-            if (axis === 'y') return
-            goToSwipeImage(dx)
-          }}
-          onPointerCancel={(event) => {
-            if (!swipeOrigin.current) return
-            const dx = event.clientX - swipeOrigin.current.x
-            const axis = swipeAxis.current
-            swipeOrigin.current = null
-            swipeAxis.current = null
-            if (axis === 'y') return
-            goToSwipeImage(dx)
-          }}
-        >
-          <div
-            className={`relative mx-auto flex w-full items-center justify-center ${
-              isSheet ? 'h-[min(52dvh,420px)]' : 'h-[min(48vh,400px)]'
-            }`}
+        <div className="sticky top-0 z-30 flex items-center justify-between bg-white/95 px-4 pb-2 pt-3.5 backdrop-blur">
+          <button
+            ref={closeButtonRef}
+            type="button"
+            onClick={handleClose}
+            className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-[#E8E6E1] bg-white text-[#1A2332]"
+            aria-label={t('common.close')}
           >
-            {hero ? (
-              <FramedPhoto
-                src={hero}
-                alt={formatChefName(chef.name)}
-                width={900}
-                quality={75}
-                variant="hero"
-              />
+            <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+              <path d="M6 6l12 12M18 6L6 18" strokeLinecap="round" />
+            </svg>
+          </button>
+          <p className="pr-1 text-[12px] font-medium text-[#6B7280]">{displayName}</p>
+        </div>
+
+        <div className="explore-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-8 sm:px-5">
+          {/* Héros : galerie (maquette) */}
+          <section className="pt-1">
+            {images.length > 0 ? (
+              <>
+                <div className="relative hidden h-[280px] overflow-hidden rounded-[18px] sm:grid sm:grid-cols-[2fr_1fr] sm:grid-rows-2 sm:gap-2">
+                  <button
+                    type="button"
+                    onClick={() => openLightbox(0)}
+                    className="relative row-span-2 overflow-hidden bg-[#F4F4F4]"
+                    aria-label={t('explore.profile.enlargePhoto')}
+                  >
+                    <FramedPhoto src={images[0]} alt={displayName} width={900} quality={78} variant="thumb" />
+                  </button>
+                  {(sideImages.length > 0 ? sideImages : images.slice(0, 2)).map((url, index) => {
+                    const realIndex = sideImages.length > 0 ? index + 1 : index
+                    return (
+                      <button
+                        key={`${url}-side-${index}`}
+                        type="button"
+                        onClick={() => openLightbox(realIndex)}
+                        className="relative overflow-hidden bg-[#F4F4F4]"
+                        aria-label={`${t('explore.profile.gallery')} ${realIndex + 1}`}
+                      >
+                        <FramedPhoto src={url} alt="" width={420} quality={72} variant="thumb" />
+                      </button>
+                    )
+                  })}
+                </div>
+
+                <div className="flex snap-x snap-mandatory gap-1.5 overflow-x-auto sm:hidden">
+                  {images.map((url, index) => (
+                    <button
+                      key={`${url}-m-${index}`}
+                      type="button"
+                      onClick={() => openLightbox(index)}
+                      className="relative h-[220px] w-[86%] shrink-0 snap-start overflow-hidden rounded-[12px] bg-[#F4F4F4]"
+                      aria-label={`${t('explore.profile.gallery')} ${index + 1}`}
+                    >
+                      <FramedPhoto src={url} alt="" width={720} quality={75} variant="thumb" />
+                    </button>
+                  ))}
+                </div>
+              </>
             ) : (
-              <div className="flex h-full w-full items-center justify-center text-sm text-[#8A8A8A]">
+              <div className="flex h-[200px] items-center justify-center rounded-[18px] bg-[#F7F7F7] text-sm text-[#8A8A8A]">
                 {t('explore.photoUnavailable')}
               </div>
             )}
-            {chef.avatarImage && (
-              <img
-                src={getOptimizedSupabaseImageUrl(chef.avatarImage, 160, 75, true) ?? chef.avatarImage}
-                alt=""
-                className="pointer-events-none absolute bottom-3 left-3 h-14 w-14 rounded-full border-2 border-white object-cover shadow-[0_6px_16px_rgba(0,0,0,0.16)]"
-              />
-            )}
-          </div>
-          {!isSheet && closeButton('z-10')}
-          {images.length > 1 && (
-            <div className="mt-3 flex justify-center gap-1.5">
-              {images.map((url, index) => (
-                <button
-                  key={`${url}-dot`}
-                  type="button"
-                  onClick={() => setActiveImage(index)}
-                  className={`h-1.5 rounded-full transition ${
-                    index === activeImage ? 'w-4 bg-[#111111]' : 'w-1.5 bg-[#D0D0D0]'
-                  }`}
-                  aria-label={`${t('explore.profile.gallery')} ${index + 1}`}
-                />
+          </section>
+
+          {/* Carte infos (maquette) — rayon / max / ville retirés (PDF) */}
+          <section className="mt-4 rounded-[18px] border border-[#E8E6E1] bg-white px-5 py-5 shadow-[0_10px_30px_rgba(26,35,50,0.06)]">
+            <span className="inline-block bg-[linear-gradient(transparent_46%,#FBCF06_46%,#FBCF06_86%,transparent_86%)] text-[12px] font-bold uppercase tracking-[0.08em] text-black">
+              {cuisineRaw}
+            </span>
+            <h2 id="chef-profile-title" className="mt-2.5 text-[28px] font-extrabold leading-tight text-[#1A2332]">
+              {displayName}
+            </h2>
+
+            <div className="mt-3 flex flex-wrap gap-1.5">
+              {pastilles.map((pill) => (
+                <span key={pill} className="rounded-full bg-[#F4F4F4] px-2.5 py-1 text-[12px] text-[#4E4E4E]">
+                  {pill}
+                </span>
               ))}
+              <span className="inline-flex items-center gap-1 rounded-full bg-[#F4F4F4] px-2.5 py-1 text-[12px] font-medium text-[#2B2B2B]">
+                <VerifiedIcon />
+                {t('explore.profile.verified')}
+              </span>
             </div>
-          )}
-        </div>
 
-        <div className="bg-white px-5 pb-6 pt-5">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#8A8A8A]">
-            {cuisine}
-            {city ? ` · ${city}` : ''}
-          </p>
-          <h2 id="chef-profile-title" className="mt-1 text-[26px] font-semibold leading-tight text-[#111111]">
-            {formatChefName(chef.name)}
-          </h2>
-
-          {(priceLabel || guestsLabel || radiusLabel) && (
-            <div className="mt-4 flex flex-wrap gap-2">
-              {priceLabel && <Badge>{priceLabel}</Badge>}
-              {guestsLabel && <Badge>{guestsLabel}</Badge>}
-              {radiusLabel && <Badge>{radiusLabel}</Badge>}
-            </div>
-          )}
-
-          {loading && (
-            <p className="mt-6 text-sm text-[#6B7280]">{t('explore.profile.loading')}</p>
-          )}
-          {error && (
-            <p className="mt-6 text-sm text-[#B42318]">{t('explore.profile.loadError')}</p>
-          )}
-
-          {!loading && images.length > 1 && (
-            <section className="mt-7">
-              <h3 className="text-[13px] font-semibold uppercase tracking-[0.08em] text-[#6B7280]">
-                {t('explore.profile.gallery')}
-              </h3>
-              <div className="mt-3 flex snap-x snap-mandatory gap-2 overflow-x-auto pb-1">
-                {images.map((url, index) => (
-                  <button
-                    key={url}
-                    type="button"
-                    onClick={() => setActiveImage(index)}
-                    className={`relative h-20 w-20 shrink-0 snap-start overflow-hidden rounded-2xl bg-white ${
-                      index === activeImage ? 'ring-2 ring-[#FBCF03]' : ''
-                    }`}
-                    aria-label={`${t('explore.profile.gallery')} ${index + 1}`}
-                    aria-current={index === activeImage}
-                  >
-                    <FramedPhoto src={url} alt="" width={240} quality={70} variant="thumb" />
-                  </button>
-                ))}
-              </div>
-            </section>
-          )}
-
-          {portrait && (
-            <section className="mt-7">
-              <h3 className="text-[13px] font-semibold uppercase tracking-[0.08em] text-[#6B7280]">
-                {t('explore.profile.portrait')}
-              </h3>
-              <p className="mt-3 whitespace-pre-line text-[15px] leading-relaxed text-[#2B2B2B]">{portrait}</p>
-            </section>
-          )}
-
-          {menus.length > 0 && (
-            <section className="mt-7">
-              <h3 className="text-[13px] font-semibold uppercase tracking-[0.08em] text-[#6B7280]">
-                {t('explore.profile.menus')}
-              </h3>
-              <div className="mt-3 space-y-3">
-                {visibleMenus.map((menu) => (
-                  <article key={menu.id} className="rounded-2xl border border-[#EAEAEA] bg-[#FAFAFA] px-4 py-3">
-                    <div className="flex items-start justify-between gap-3">
-                      <h4 className="text-[15px] font-semibold text-[#111111]">{menu.name}</h4>
-                      {typeof menu.price === 'number' && (
-                        <p className="shrink-0 text-[15px] font-semibold text-[#111111]">{Math.round(menu.price)}€</p>
-                      )}
-                    </div>
-                    {menu.description && (
-                      <p className="mt-1 text-[13px] leading-relaxed text-[#5F5F5F]">{menu.description}</p>
+            <ul className="mt-5 grid gap-3">
+              {typeof minPrice === 'number' && Number.isFinite(minPrice) && (
+                <li className="flex items-center gap-3 text-[15px] text-[#2B2F36]">
+                  <FactIcon>
+                    <path d="M4 7h16M4 12h10M4 17h7" />
+                    <circle cx="18" cy="16" r="3" />
+                  </FactIcon>
+                  <span>
+                    {locale === 'en' ? (
+                      <>
+                        From <b className="text-[#1A2332]">{Math.round(minPrice)}€</b> per guest
+                      </>
+                    ) : (
+                      <>
+                        À partir de <b className="text-[#1A2332]">{Math.round(minPrice)} €</b> par personne
+                      </>
                     )}
-                  </article>
+                  </span>
+                </li>
+              )}
+              {typeof minGuests === 'number' && Number.isFinite(minGuests) && (
+                <li className="flex items-center gap-3 text-[15px] text-[#2B2F36]">
+                  <FactIcon>
+                    <circle cx="9" cy="8" r="3" />
+                    <circle cx="17" cy="9" r="2.4" />
+                    <path d="M3.5 19c.6-3.2 2.8-5 5.5-5s4.9 1.8 5.5 5M14.5 14.6c2.6-.5 5.3.9 6 4.4" />
+                  </FactIcon>
+                  <span>
+                    {locale === 'en' ? (
+                      <>
+                        From <b className="text-[#1A2332]">{minGuests}</b> guests
+                      </>
+                    ) : (
+                      <>
+                        À partir de <b className="text-[#1A2332]">{minGuests}</b> convives
+                      </>
+                    )}
+                  </span>
+                </li>
+              )}
+            </ul>
+
+            <button
+              type="button"
+              onClick={handleContact}
+              disabled={contactLoading}
+              className="mt-5 inline-flex h-12 w-full items-center justify-center rounded-full bg-gradient-to-r from-[#FCD93A] via-[#FBCF03] to-[#EFB500] text-[15px] font-bold text-[#1C1C1C] shadow-[0_6px_16px_rgba(239,181,0,0.28)] disabled:opacity-70"
+            >
+              {contactLoading ? t('common.loading') : t('explore.profile.contactNamed', { name: firstName })}
+            </button>
+            <div className="mt-3 flex flex-wrap justify-center gap-x-3.5 gap-y-1 text-[12px] text-[#6B7280]">
+              <span>
+                <span className="font-bold text-[#2E9E5B]">✓ </span>
+                {t('explore.profile.reassureNoPay')}
+              </span>
+              <span>
+                <span className="font-bold text-[#2E9E5B]">✓ </span>
+                {t('explore.profile.reassureQuote')}
+              </span>
+              <span>
+                <span className="font-bold text-[#2E9E5B]">✓ </span>
+                {t('explore.profile.reassureFree')}
+              </span>
+            </div>
+            {menus.length > 0 && (
+              <a
+                href="#chef-profile-menus"
+                className="mt-3 inline-flex h-11 w-full items-center justify-center rounded-full border-[1.5px] border-[#1A2332] bg-white text-[14px] font-bold text-[#1A2332]"
+              >
+                {t('explore.profile.seeMenus', { count: menus.length })}
+              </a>
+            )}
+          </section>
+
+          {loading && <p className="mt-6 text-sm text-[#6B7280]">{t('explore.profile.loading')}</p>}
+          {error && <p className="mt-6 text-sm text-[#B42318]">{t('explore.profile.loadError')}</p>}
+
+          {/* Portrait (maquette) */}
+          {!loading && (portrait || avatarUrl) && (
+            <section className="mt-8 rounded-[22px] bg-[#FBFAF7] p-5 sm:p-7">
+              <div className="grid gap-5 sm:grid-cols-[140px_1fr] sm:items-start">
+                {avatarUrl && (
+                  <div className="relative mx-auto w-full max-w-[220px] sm:mx-0 sm:max-w-none">
+                    <div className="overflow-hidden rounded-[18px] bg-[#F0F0F0]" style={{ aspectRatio: '4 / 5' }}>
+                      <img
+                        src={getOptimizedSupabaseImageUrl(avatarUrl, 420, 78, true) ?? avatarUrl}
+                        alt={displayName}
+                        className="h-full w-full object-cover"
+                      />
+                    </div>
+                    <span className="absolute bottom-3 left-3 rounded-full bg-white px-3 py-1.5 text-[12px] font-bold text-[#1A2332] shadow-[0_4px_12px_rgba(0,0,0,0.12)]">
+                      {displayName}
+                    </span>
+                  </div>
+                )}
+                <div>
+                  <span className="inline-block bg-[linear-gradient(transparent_46%,#FBCF06_46%,#FBCF06_86%,transparent_86%)] text-[12px] font-bold uppercase tracking-[0.08em] text-black">
+                    {t('explore.profile.portrait')}
+                  </span>
+                  {portrait ? (
+                    <p className="mt-3 whitespace-pre-line text-[15px] leading-[1.7] text-[#2B2F36]">{portrait}</p>
+                  ) : null}
+                </div>
+              </div>
+            </section>
+          )}
+
+          {/* Menus carrousel (maquette) */}
+          {!loading && menus.length > 0 && (
+            <section id="chef-profile-menus" className="mt-8 scroll-mt-20">
+              <span className="inline-block bg-[linear-gradient(transparent_46%,#FBCF06_46%,#FBCF06_86%,transparent_86%)] text-[12px] font-bold uppercase tracking-[0.08em] text-black">
+                {t('explore.profile.menusEyebrow')}
+              </span>
+              <div className="mt-2 flex items-end justify-between gap-3">
+                <div>
+                  <h3 className="text-[22px] font-extrabold leading-tight text-[#1A2332]">
+                    {t('explore.profile.menusTitle', { name: firstName })}
+                  </h3>
+                  <p className="mt-1 text-[14px] italic text-[#6B7280]">{t('explore.profile.menusDisclaimer')}</p>
+                </div>
+                {menus.length > 1 && (
+                  <div className="hidden shrink-0 gap-2 sm:flex">
+                    <button
+                      type="button"
+                      onClick={() => scrollMenus(-1)}
+                      className="inline-flex h-[42px] w-[42px] items-center justify-center rounded-full border border-[#E8E6E1] bg-white text-[#1A2332]"
+                      aria-label={t('common.previous')}
+                    >
+                      ←
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => scrollMenus(1)}
+                      className="inline-flex h-[42px] w-[42px] items-center justify-center rounded-full border border-[#E8E6E1] bg-white text-[#1A2332]"
+                      aria-label={t('common.next')}
+                    >
+                      →
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              <div
+                ref={menusTrackRef}
+                onScroll={onMenusScroll}
+                className="mt-4 flex snap-x snap-mandatory gap-[18px] overflow-x-auto pb-3 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+              >
+                {menus.map((menu, index) => (
+                  <MenuCard
+                    key={menu.id}
+                    menu={menu}
+                    cover={images.length > 0 ? images[index % images.length] : null}
+                    locale={locale}
+                  />
                 ))}
               </div>
-              {menus.length > 3 && (
+
+              {menus.length > 1 && (
+                <div className="mt-1 flex justify-center gap-1.5">
+                  {menus.map((menu, index) => (
+                    <span
+                      key={`${menu.id}-dot`}
+                      className={`h-2 rounded-full ${index === menuIndex ? 'w-[22px] bg-[#1A2332]' : 'w-2 bg-[#D9D6CF]'}`}
+                    />
+                  ))}
+                </div>
+              )}
+
+              <div className="mt-5 rounded-[18px] border border-[#EFE6BF] bg-[#FBFAF7] px-5 py-5 text-center">
+                <p className="text-[14px] leading-relaxed text-[#4B5160]">
+                  <b className="text-[#1A2332]">{t('explore.profile.menusCtaLead')}</b> {t('explore.profile.menusCtaBody')}
+                </p>
                 <button
                   type="button"
-                  onClick={() => setMenusExpanded((value) => !value)}
-                  className="mt-3 text-sm font-medium text-[#111111] underline underline-offset-2"
+                  onClick={handleContact}
+                  className="mt-3.5 inline-flex h-11 items-center justify-center rounded-full bg-gradient-to-r from-[#FCD93A] via-[#FBCF03] to-[#EFB500] px-6 text-[14px] font-bold text-[#1C1C1C]"
                 >
-                  {menusExpanded ? t('explore.profile.menusCollapse') : t('explore.profile.menusExpand', { count: menus.length })}
+                  {t('explore.profile.menusCtaButton', { name: firstName })}
                 </button>
-              )}
+              </div>
+            </section>
+          )}
+
+          {/* Bon à savoir — demandé par le PDF / call, hors FAQ maquette */}
+          {!loading && (
+            <section className="mt-8">
+              <h3 className="text-[22px] font-extrabold text-[#1A2332]">{t('explore.profile.goodToKnow')}</h3>
+              <ul className="mt-4 space-y-3">
+                {goodToKnowItems.map(({ key, icon: Icon }) => (
+                  <li key={key} className="flex items-start gap-3">
+                    <span className="mt-0.5 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[#D4B014] bg-white text-[#1A2332]">
+                      <Icon />
+                    </span>
+                    <p className="text-[14px] leading-relaxed text-[#2B2F36]">
+                      {t(`explore.profile.goodToKnowItems.${key}`)}
+                    </p>
+                  </li>
+                ))}
+              </ul>
             </section>
           )}
         </div>
+
+        {/* Barre mobile collante (maquette) */}
+        <div className="shrink-0 border-t border-[#E8E6E1] bg-white px-4 py-3 pb-[max(12px,env(safe-area-inset-bottom))] sm:px-5">
+          <div className="flex items-center justify-between gap-3">
+            <div className="min-w-0 text-[13px] leading-snug text-[#6B7280]">
+              {typeof minPrice === 'number' && Number.isFinite(minPrice) ? (
+                <p>
+                  {locale === 'en' ? 'From' : 'Dès'}{' '}
+                  <b className="text-[#1A2332]">{Math.round(minPrice)}€/pers.</b>
+                </p>
+              ) : (
+                <p className="text-[#1A2332]">{displayName}</p>
+              )}
+              {typeof minGuests === 'number' && Number.isFinite(minGuests) && (
+                <p className="text-[12px]">
+                  {locale === 'en' ? `From ${minGuests} guests` : `À partir de ${minGuests} convives`}
+                </p>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={handleContact}
+              disabled={contactLoading}
+              className="inline-flex h-11 shrink-0 items-center justify-center rounded-full bg-gradient-to-r from-[#FCD93A] via-[#FBCF03] to-[#EFB500] px-5 text-[14px] font-bold text-[#1C1C1C] disabled:opacity-70"
+            >
+              {contactLoading ? t('common.loading') : t('explore.profile.reserve')}
+            </button>
+          </div>
+        </div>
       </div>
 
-      <div className="shrink-0 border-t border-[#EAEAEA] bg-white px-5 pb-[max(16px,env(safe-area-inset-bottom))] pt-3">
-        <button
-          type="button"
-          onClick={handleContact}
-          disabled={contactLoading}
-          className="inline-flex h-12 w-full items-center justify-center rounded-full bg-gradient-to-r from-[#FCD93A] via-[#FBCF03] to-[#EFB500] text-[15px] font-semibold text-[#1C1C1C] shadow-[0_6px_16px_rgba(251,207,3,0.35)] transition hover:brightness-[1.03] disabled:opacity-70"
+      {lightboxOpen && hero && (
+        <div
+          className="fixed inset-0 z-[80] flex items-center justify-center bg-black/80 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label={t('explore.profile.enlargePhoto')}
+          onClick={() => setLightboxOpen(false)}
         >
-          {contactLoading ? t('common.loading') : t('explore.profile.contact')}
-        </button>
-        <p className="mt-2 text-center text-[12px] leading-snug text-[#6B7280]">
-          {t('explore.profile.reassurance')}
-        </p>
-      </div>
-      </div>
+          <button
+            type="button"
+            onClick={() => setLightboxOpen(false)}
+            className="absolute right-4 top-4 inline-flex h-11 w-11 items-center justify-center rounded-full bg-white text-[#111111]"
+            aria-label={t('common.close')}
+          >
+            <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+              <path d="M6 6l12 12M18 6L6 18" strokeLinecap="round" />
+            </svg>
+          </button>
+          <img
+            src={getOptimizedSupabaseImageUrl(images[activeImage] || hero, 1400, 80) ?? images[activeImage] ?? hero}
+            alt={displayName}
+            className="max-h-[88dvh] max-w-full rounded-2xl object-contain"
+            onClick={(event) => event.stopPropagation()}
+          />
+        </div>
+      )}
     </aside>
   )
 }
 
-function Badge({ children }: { children: React.ReactNode }) {
+function MenuCard({
+  menu,
+  cover,
+  locale,
+}: {
+  menu: ChefProfileMenu
+  cover: string | null
+  locale: string
+}) {
+  const courses = parseMenuCourses(menu.description, locale)
+  const priceLabel = formatPricePerPerson(menu.price, locale)
+
   return (
-    <span className="inline-flex items-center rounded-full border border-[#EAEAEA] bg-[#FAFAFA] px-3 py-1.5 text-[12px] font-medium text-[#222222]">
-      {children}
+    <article className="flex w-[min(82%,330px)] shrink-0 snap-start flex-col overflow-hidden rounded-[18px] border border-[#E8E6E1] bg-white">
+      {cover ? (
+        <div className="relative h-[180px] bg-[#F4F4F4]">
+          <FramedPhoto src={cover} alt="" width={520} quality={72} variant="thumb" />
+          {priceLabel && (
+            <span className="absolute left-3 top-3 rounded-full bg-white px-3 py-1.5 text-[14px] font-extrabold text-[#1A2332]">
+              {priceLabel}
+            </span>
+          )}
+        </div>
+      ) : (
+        priceLabel && (
+          <div className="px-5 pt-5">
+            <span className="inline-block rounded-full bg-[#F4F4F4] px-3 py-1 text-[13px] font-extrabold text-[#1A2332]">
+              {priceLabel}
+            </span>
+          </div>
+        )
+      )}
+      <div className={`flex flex-1 flex-col px-5 pb-5 ${cover ? 'pt-4' : 'pt-3'}`}>
+        <h4 className="text-[18px] font-bold text-[#1A2332]">{menu.name}</h4>
+        {courses.length > 0 ? (
+          <div className="mt-3 space-y-2.5">
+            {courses.map((course) => (
+              <div key={`${menu.id}-${course.label}`}>
+                <p className="text-[11px] font-bold uppercase tracking-[0.08em] text-[#D4B014]">{course.label}</p>
+                <p className="mt-0.5 text-[14px] leading-relaxed text-[#2B2F36]">{course.body}</p>
+              </div>
+            ))}
+          </div>
+        ) : (
+          menu.description && (
+            <p className="mt-2 whitespace-pre-line text-[14px] leading-relaxed text-[#4B5160]">{menu.description}</p>
+          )
+        )}
+      </div>
+    </article>
+  )
+}
+
+function FactIcon({ children }: { children: React.ReactNode }) {
+  return (
+    <span className="inline-flex h-[38px] w-[38px] shrink-0 items-center justify-center rounded-full border-[1.5px] border-[#D4B014] bg-white">
+      <svg className="h-[19px] w-[19px]" viewBox="0 0 24 24" fill="none" stroke="#1A2332" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+        {children}
+      </svg>
     </span>
+  )
+}
+
+function VerifiedIcon() {
+  return (
+    <svg className="h-3.5 w-3.5 text-[#34C759]" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
+      <path d="M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4z" />
+    </svg>
+  )
+}
+
+function IconIngredients() {
+  return (
+    <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
+      <path d="M12 3c4 3 7 6.5 7 11a7 7 0 11-14 0c0-4.5 3-8 7-11z" strokeLinejoin="round" />
+    </svg>
+  )
+}
+
+function IconService() {
+  return (
+    <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
+      <path d="M4 14h16v3a3 3 0 01-3 3H7a3 3 0 01-3-3v-3z" />
+      <path d="M6 14V9a6 6 0 0112 0v5" strokeLinecap="round" />
+    </svg>
+  )
+}
+
+function IconKitchen() {
+  return (
+    <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
+      <path d="M4 20h16M7 20V10h10v10M9 10V6a3 3 0 016 0v4" strokeLinecap="round" />
+    </svg>
+  )
+}
+
+function IconAllergies() {
+  return (
+    <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
+      <path d="M12 3l9 16H3L12 3z" strokeLinejoin="round" />
+      <path d="M12 10v4M12 17h.01" strokeLinecap="round" />
+    </svg>
+  )
+}
+
+function IconPayment() {
+  return (
+    <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
+      <rect x="3" y="6" width="18" height="12" rx="2" />
+      <path d="M3 10h18" />
+    </svg>
+  )
+}
+
+function IconCancel() {
+  return (
+    <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
+      <circle cx="12" cy="12" r="9" />
+      <path d="M8 12h8" strokeLinecap="round" />
+    </svg>
   )
 }

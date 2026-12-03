@@ -144,7 +144,7 @@ export async function processBookingDecision(
 
   const { data: chef } = await supabase
     .from('chefs')
-    .select('email, name')
+    .select('email, name, profile_picture, portrait_fr, portrait_en, dish_photos')
     .eq('id', booking.chef_id)
     .single()
 
@@ -152,17 +152,30 @@ export async function processBookingDecision(
   const chefNameParts = chefFullName.split(' ')
   const chefFirstName = chefNameParts[0] || chefFullName
   const chefLastName = chefNameParts.slice(1).join(' ') || ''
+  const dishPhotos = Array.isArray((chef as any)?.dish_photos)
+    ? ((chef as any).dish_photos as string[])
+    : []
 
   try {
+    const { isManualReassignNotes } = await import('@/lib/manualReassign')
+    const isManual = isManualReassignNotes(booking.notes)
     await sendEmail({
       to: booking.email,
-      subject: emailSubjects.bookingAcceptedToClient,
+      subject: isManual
+        ? emailSubjects.bookingManualMatchToClient
+        : emailSubjects.bookingAcceptedToClient,
       html: emailTemplates.bookingAcceptedToClient(
-        `${booking.first_name} ${booking.last_name}`,
+        booking.first_name || '',
         chefFirstName,
         chefLastName,
         chatUrl,
-        baseUrl
+        baseUrl,
+        {
+          profilePicture: (chef as any)?.profile_picture || null,
+          portraitUrl: (chef as any)?.portrait_fr || (chef as any)?.portrait_en || null,
+          galleryUrls: dishPhotos,
+          variant: isManual ? 'manual' : 'accept',
+        }
       ),
     })
   } catch (emailError) {

@@ -56,6 +56,16 @@ function formatBucketDate(date: Date) {
   }).format(date)
 }
 
+function formatWeekBucket(date: Date, withYear: boolean) {
+  return new Intl.DateTimeFormat('fr-FR', {
+    day: 'numeric',
+    month: 'short',
+    ...(withYear ? { year: '2-digit' } : {}),
+  })
+    .format(date)
+    .replace('.', '')
+}
+
 function formatBucketWeekday(date: Date) {
   return new Intl.DateTimeFormat('fr-FR', {
     weekday: 'short',
@@ -137,6 +147,25 @@ function getCustomWindows(startRaw: string | null, endRaw: string | null, now: D
   }
 }
 
+const PAGE_SIZE = 1000
+
+/** PostgREST plafonne chaque requête à 1000 lignes : on compte puis on lit toutes les pages en parallèle. */
+async function fetchAllRows<T>(
+  count: () => PromiseLike<{ count: number | null; error: any }>,
+  page: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: any }>
+): Promise<T[]> {
+  const { count: total, error: countError } = await count()
+  if (countError) throw countError
+  const pages = Math.ceil((total ?? 0) / PAGE_SIZE)
+  const results = await Promise.all(
+    Array.from({ length: pages }, (_, i) => page(i * PAGE_SIZE, (i + 1) * PAGE_SIZE - 1))
+  )
+  return results.flatMap((r) => {
+    if (r.error) throw r.error
+    return r.data ?? []
+  })
+}
+
 export async function GET(request: NextRequest) {
   try {
     const supabase = await createClient()
@@ -160,35 +189,52 @@ export async function GET(request: NextRequest) {
         : 'week'
 
     const windows = period === 'custom' ? getCustomWindows(startParam, endParam, now) : getDefaultWindows(period, now)
-    const { currentStart, currentEnd, previousStart, previousEnd } = windows
+    let { currentStart } = windows
+    const { currentEnd, previousStart, previousEnd } = windows
 
-    const queryStart = previousStart ?? currentStart
     const supabaseAdmin = createAdminClient()
 
-    const bookingsQuery = supabaseAdmin
-      .from('booking_requests')
-      .select('id, chef_id, created_at, status, conversation_id')
-      .gte('created_at', queryStart.toISOString())
-      .lt('created_at', currentEnd.toISOString())
+    // « Global » démarre à la toute première mission (et non en 1970).
+    if (windows.period === 'all') {
+      const { data: first, error: firstError } = await supabaseAdmin
+        .from('booking_requests')
+        .select('created_at')
+        .order('created_at', { ascending: true })
+        .limit(1)
+      if (firstError) throw firstError
+      const firstCreatedAt = (first as Array<{ created_at: string }> | null)?.[0]?.created_at
+      const firstDate = firstCreatedAt ? new Date(firstCreatedAt) : null
+      if (firstDate && !Number.isNaN(firstDate.getTime())) currentStart = startOfDay(firstDate)
+    }
 
-    const messagesQuery = supabaseAdmin
-      .from('messages')
-      .select('id, created_at')
-      .gte('created_at', queryStart.toISOString())
-      .lt('created_at', currentEnd.toISOString())
+    const queryStart = previousStart ?? currentStart
 
-    const [bookingsResult, messagesResult, chefsResult] = await Promise.all([
-      bookingsQuery,
-      messagesQuery,
+    const range = (q: any) => q.gte('created_at', queryStart.toISOString()).lt('created_at', currentEnd.toISOString())
+
+    const [bookingsRows, messagesRows, chefsResult] = await Promise.all([
+      fetchAllRows<BookingRow>(
+        () => range(supabaseAdmin.from('booking_requests').select('id', { count: 'exact', head: true })),
+        (from, to) =>
+          range(supabaseAdmin.from('booking_requests').select('id, chef_id, created_at, status, conversation_id'))
+            .order('created_at', { ascending: true })
+            .order('id', { ascending: true })
+            .range(from, to)
+      ),
+      fetchAllRows<MessageRow>(
+        () => range(supabaseAdmin.from('messages').select('id', { count: 'exact', head: true })),
+        (from, to) =>
+          range(supabaseAdmin.from('messages').select('id, created_at'))
+            .order('created_at', { ascending: true })
+            .order('id', { ascending: true })
+            .range(from, to)
+      ),
       supabaseAdmin.from('chefs').select('id, name, profile_picture'),
     ])
 
-    if (bookingsResult.error) throw bookingsResult.error
-    if (messagesResult.error) throw messagesResult.error
     if (chefsResult.error) throw chefsResult.error
 
-    const bookings = (bookingsResult.data ?? []) as BookingRow[]
-    const messages = (messagesResult.data ?? []) as MessageRow[]
+    const bookings = bookingsRows
+    const messages = messagesRows
     const chefs = (chefsResult.data ?? []) as ChefRow[]
 
     const bookingsCurrent = bookings.filter((booking) => isWithin(booking.created_at, currentStart, currentEnd))
@@ -273,7 +319,7 @@ export async function GET(request: NextRequest) {
         const label = windows.period === 'week'
           ? formatBucketWeekday(bucketStart)
           : stepDays === 7
-            ? `S${Math.floor(index / 7) + 1}`
+            ? formatWeekBucket(bucketStart, totalDays > 365)
             : formatBucketDate(bucketStart)
 
         activityBuckets.push({

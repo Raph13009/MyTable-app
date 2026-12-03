@@ -18,6 +18,7 @@ interface ChefListProps {
   breakOutOfIframe?: boolean
   /** Horizontal card layout for desktop list mode */
   horizontal?: boolean
+  onViewProfile?: (chef: ExploreChef) => void
 }
 
 export function ChefList({
@@ -31,6 +32,7 @@ export function ChefList({
   compact = false,
   breakOutOfIframe = false,
   horizontal = false,
+  onViewProfile,
 }: ChefListProps) {
   const { t } = useTranslation()
 
@@ -42,7 +44,7 @@ export function ChefList({
               ? 'flex flex-col gap-3'
               : forceMobileCardStyle
               ? `grid grid-cols-1 sm:grid-cols-2 ${compact ? 'gap-3' : 'gap-4'}`
-              : 'grid grid-cols-1 gap-6 md:grid-cols-2'
+              : 'grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-5'
           }
         >
         {chefs.length === 0 ? (
@@ -63,6 +65,7 @@ export function ChefList({
               compact={compact}
               breakOutOfIframe={breakOutOfIframe}
               horizontal={horizontal}
+              onViewProfile={onViewProfile}
             />
           ))
         )}

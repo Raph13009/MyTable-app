@@ -1,5 +1,6 @@
 'use client'
 
+import { closeAdminEmbed, isAdminEmbedded } from '@/lib/admin/embed'
 import { useState, useEffect, useRef } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
@@ -84,6 +85,11 @@ type AdminSection = 'informations' | 'localisation' | 'menus' | 'photos'
 
 export default function ChefFormPage() {
   const router = useRouter()
+  // Dans le panneau latéral de l'admin (iframe), on prévient l'admin au lieu de naviguer.
+  const leaveForm = () => {
+    if (isAdminEmbedded()) closeAdminEmbed()
+    else router.push('/admin?section=chefs')
+  }
   const searchParams = useSearchParams()
   const chefId = searchParams.get('id')
   const isEditing = !!chefId
@@ -116,7 +122,8 @@ export default function ChefFormPage() {
     profile_picture: null as File | null,
   })
   const [menus, setMenus] = useState<Menu[]>([])
-  const [newMenu, setNewMenu] = useState({ name: '', description: '', price: '' })
+  const [menuDraft, setMenuDraft] = useState({ name: '', description: '', price: '' })
+  const [editingMenuId, setEditingMenuId] = useState<string | null>(null)
   const [currentProfilePicture, setCurrentProfilePicture] = useState<string | null>(null)
   const [pendingProfilePreview, setPendingProfilePreview] = useState<string | null>(null)
   const [cropSourceImage, setCropSourceImage] = useState<string | null>(null)
@@ -478,7 +485,7 @@ export default function ChefFormPage() {
     } catch (error) {
       console.error('Error fetching chef:', error)
       showToast('Erreur lors du chargement du chef', 'error')
-      router.push('/admin?section=chefs')
+      leaveForm()
     } finally {
       setIsPageLoading(false)
     }
@@ -884,6 +891,8 @@ export default function ChefFormPage() {
         resolvedLongitude = geocoded.longitude
       }
 
+      const menusToSave = menusWithPendingEdit(menus)
+
       const payload = {
         slug,
         name: formData.name,
@@ -907,7 +916,7 @@ export default function ChefFormPage() {
         dish_photos: dishPhotos,
         primary_dish_photo: selectedPrimaryDishPhoto,
         profile_picture: profilePictureUrl,
-        menus,
+        menus: menusToSave,
       }
 
       if (isEditing && chefId) {
@@ -936,6 +945,8 @@ export default function ChefFormPage() {
       setCurrentProfilePicture(profilePictureUrl)
       setCurrentDishPhotos(dishPhotos)
       setPrimaryDishIndex(0)
+      setMenus(menusToSave)
+      resetMenuDraft()
       setFormData((prev) => ({ ...prev, profile_picture: null }))
       clearPendingProfilePreview()
       if (profileFileInputRef.current) {
@@ -956,23 +967,67 @@ export default function ChefFormPage() {
     }
   }
 
-  const addMenu = () => {
-    if (!newMenu.name.trim()) return
-    setMenus((prev) => [
-      ...prev,
-      {
-        id: crypto.randomUUID(),
-        chef_id: chefId || 'temp',
-        name: newMenu.name,
-        description: newMenu.description || null,
-        price: newMenu.price ? parseFloat(newMenu.price) : null,
-      },
-    ])
-    setNewMenu({ name: '', description: '', price: '' })
+  const parseMenuDraft = () => {
+    const name = menuDraft.name.trim()
+    if (!name) return null
+
+    const description = menuDraft.description.trim() || null
+    const parsedPrice = menuDraft.price.trim() === '' ? null : Number.parseFloat(menuDraft.price)
+    const price = parsedPrice !== null && Number.isFinite(parsedPrice) ? parsedPrice : null
+    return { name, description, price }
+  }
+
+  const resetMenuDraft = () => {
+    setMenuDraft({ name: '', description: '', price: '' })
+    setEditingMenuId(null)
+  }
+
+  const startEditMenu = (menu: Menu) => {
+    setEditingMenuId(menu.id)
+    setMenuDraft({
+      name: menu.name || '',
+      description: menu.description || '',
+      price: menu.price === null || menu.price === undefined ? '' : String(menu.price),
+    })
+  }
+
+  /** Apply an in-progress edit draft into the local menus list before save. */
+  const menusWithPendingEdit = (currentMenus: Menu[]): Menu[] => {
+    if (!editingMenuId) return currentMenus
+    const draft = parseMenuDraft()
+    if (!draft) return currentMenus
+    return currentMenus.map((menu) =>
+      menu.id === editingMenuId ? { ...menu, ...draft } : menu
+    )
+  }
+
+  const saveMenuDraft = () => {
+    const draft = parseMenuDraft()
+    if (!draft) return
+
+    if (editingMenuId) {
+      setMenus((prev) =>
+        prev.map((menu) => (menu.id === editingMenuId ? { ...menu, ...draft } : menu))
+      )
+    } else {
+      setMenus((prev) => [
+        ...prev,
+        {
+          id: crypto.randomUUID(),
+          chef_id: chefId || 'temp',
+          ...draft,
+        },
+      ])
+    }
+
+    resetMenuDraft()
   }
 
   const removeMenu = (menuId: string) => {
     setMenus((prev) => prev.filter((menu) => menu.id !== menuId))
+    if (editingMenuId === menuId) {
+      resetMenuDraft()
+    }
   }
 
   const publicSlug = formData.name
@@ -1005,7 +1060,7 @@ export default function ChefFormPage() {
         <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-4 sm:px-6 lg:px-8">
           <div className="flex items-center gap-3">
             <button
-              onClick={() => router.push('/admin?section=chefs')}
+              onClick={() => leaveForm()}
               className="inline-flex h-10 w-10 items-center justify-center rounded-[10px] border border-[#EAEAEA] bg-white text-[#111111] transition hover:bg-gray-50"
               aria-label="Retour"
             >
@@ -1217,7 +1272,7 @@ export default function ChefFormPage() {
                 </div>
 
                 <div className="mt-6 flex flex-col gap-3 sm:flex-row">
-                  <button type="button" onClick={() => router.push('/admin?section=chefs')} className="inline-flex h-11 items-center justify-center rounded-[10px] border border-[#EAEAEA] bg-white px-5 text-sm font-medium text-[#111111] hover:bg-gray-50">
+                  <button type="button" onClick={() => leaveForm()} className="inline-flex h-11 items-center justify-center rounded-[10px] border border-[#EAEAEA] bg-white px-5 text-sm font-medium text-[#111111] hover:bg-gray-50">
                     Annuler
                   </button>
                   <button
@@ -1444,7 +1499,7 @@ export default function ChefFormPage() {
                 </div>
 
                 <div className="mt-6 flex flex-col gap-3 sm:flex-row">
-                  <button type="button" onClick={() => router.push('/admin?section=chefs')} className="inline-flex h-11 items-center justify-center rounded-[10px] border border-[#EAEAEA] bg-white px-5 text-sm font-medium text-[#111111] hover:bg-gray-50">
+                  <button type="button" onClick={() => leaveForm()} className="inline-flex h-11 items-center justify-center rounded-[10px] border border-[#EAEAEA] bg-white px-5 text-sm font-medium text-[#111111] hover:bg-gray-50">
                     Annuler
                   </button>
                   <button
@@ -1475,28 +1530,38 @@ export default function ChefFormPage() {
                 {menus.length > 0 && (
                   <div className="space-y-4">
                     {menus.map((menu) => (
-                      <div key={menu.id} className="rounded-[12px] border border-[#EAEAEA] p-4 transition hover:bg-gray-50">
+                      <div
+                        key={menu.id}
+                        className={`rounded-[12px] border p-4 transition ${
+                          editingMenuId === menu.id
+                            ? 'border-black bg-gray-50'
+                            : 'border-[#EAEAEA] hover:bg-gray-50'
+                        }`}
+                      >
                         <div className="flex items-start justify-between gap-4">
                           <div className="flex-1">
                             <h3 className="text-sm font-semibold text-black">{menu.name}</h3>
                             {menu.description && <p className="mt-1 text-sm text-[#6B7280]">{menu.description}</p>}
-                            {menu.price && <p className="mt-2 text-sm font-semibold text-black">{menu.price.toFixed(2)} €</p>}
+                            {menu.price !== null && menu.price !== undefined && (
+                              <p className="mt-2 text-sm font-semibold text-black">{menu.price.toFixed(2)} €</p>
+                            )}
                           </div>
-                          <details className="relative">
-                            <summary className="cursor-pointer list-none rounded px-2 py-1 text-[#6B7280] hover:bg-gray-100">⋯</summary>
-                            <div className="absolute right-0 mt-2 w-32 rounded-[10px] border border-[#EAEAEA] bg-white p-1 shadow-sm">
-                              <button type="button" className="w-full rounded px-2 py-1 text-left text-sm text-[#6B7280] hover:bg-gray-50">
-                                Modifier
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => removeMenu(menu.id)}
-                                className="w-full rounded px-2 py-1 text-left text-sm text-red-600 hover:bg-red-50"
-                              >
-                                Supprimer
-                              </button>
-                            </div>
-                          </details>
+                          <div className="flex shrink-0 flex-col gap-1 sm:flex-row">
+                            <button
+                              type="button"
+                              onClick={() => startEditMenu(menu)}
+                              className="inline-flex h-9 items-center justify-center rounded-[8px] border border-[#EAEAEA] bg-white px-3 text-sm font-medium text-[#111111] hover:bg-gray-50"
+                            >
+                              Modifier
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => removeMenu(menu.id)}
+                              className="inline-flex h-9 items-center justify-center rounded-[8px] border border-transparent px-3 text-sm font-medium text-red-600 hover:bg-red-50"
+                            >
+                              Supprimer
+                            </button>
+                          </div>
                         </div>
                       </div>
                     ))}
@@ -1504,24 +1569,26 @@ export default function ChefFormPage() {
                 )}
 
                 <div className="mt-5 rounded-[12px] border border-[#EAEAEA] bg-white p-4">
-                  <p className="mb-3 text-sm font-semibold">Ajouter un menu</p>
+                  <p className="mb-3 text-sm font-semibold">
+                    {editingMenuId ? 'Modifier le menu' : 'Ajouter un menu'}
+                  </p>
                   <div className="space-y-4">
                     <div>
                       <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-[#6B7280]">Nom du menu</label>
                       <input
                         type="text"
                         placeholder="Ex: Menu Découverte"
-                        value={newMenu.name}
-                        onChange={(e) => setNewMenu({ ...newMenu, name: e.target.value })}
+                        value={menuDraft.name}
+                        onChange={(e) => setMenuDraft({ ...menuDraft, name: e.target.value })}
                         className="h-11 w-full rounded-[10px] border border-[#EAEAEA] bg-white px-3 text-sm outline-none transition focus:border-black"
                       />
                     </div>
                     <div>
                       <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-[#6B7280]">Description</label>
                       <textarea
-                        placeholder="Description du menu"
-                        value={newMenu.description}
-                        onChange={(e) => setNewMenu({ ...newMenu, description: e.target.value })}
+                        placeholder="Ex: Entrée, plat, dessert — produits de saison"
+                        value={menuDraft.description}
+                        onChange={(e) => setMenuDraft({ ...menuDraft, description: e.target.value })}
                         rows={3}
                         className="w-full rounded-[10px] border border-[#EAEAEA] bg-white px-3 py-2.5 text-sm outline-none transition focus:border-black"
                       />
@@ -1533,14 +1600,28 @@ export default function ChefFormPage() {
                           type="number"
                           step="0.01"
                           placeholder="0.00"
-                          value={newMenu.price}
-                          onChange={(e) => setNewMenu({ ...newMenu, price: e.target.value })}
+                          value={menuDraft.price}
+                          onChange={(e) => setMenuDraft({ ...menuDraft, price: e.target.value })}
                           className="h-11 w-full rounded-[10px] border border-[#EAEAEA] bg-white px-3 text-sm outline-none transition focus:border-black"
                         />
                       </div>
-                      <div className="flex items-end">
-                        <button type="button" onClick={addMenu} disabled={!newMenu.name.trim()} className="inline-flex h-11 items-center rounded-[10px] bg-black px-5 text-sm font-medium text-white disabled:opacity-50">
-                          Ajouter le menu
+                      <div className="flex items-end gap-2">
+                        {editingMenuId && (
+                          <button
+                            type="button"
+                            onClick={resetMenuDraft}
+                            className="inline-flex h-11 items-center rounded-[10px] border border-[#EAEAEA] bg-white px-4 text-sm font-medium text-[#111111] hover:bg-gray-50"
+                          >
+                            Annuler
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={saveMenuDraft}
+                          disabled={!menuDraft.name.trim()}
+                          className="inline-flex h-11 items-center rounded-[10px] bg-black px-5 text-sm font-medium text-white disabled:opacity-50"
+                        >
+                          {editingMenuId ? 'Enregistrer le menu' : 'Ajouter le menu'}
                         </button>
                       </div>
                     </div>
@@ -1548,7 +1629,7 @@ export default function ChefFormPage() {
                 </div>
 
                 <div className="mt-6 flex flex-col gap-3 sm:flex-row">
-                  <button type="button" onClick={() => router.push('/admin?section=chefs')} className="inline-flex h-11 items-center justify-center rounded-[10px] border border-[#EAEAEA] bg-white px-5 text-sm font-medium text-[#111111] hover:bg-gray-50">
+                  <button type="button" onClick={() => leaveForm()} className="inline-flex h-11 items-center justify-center rounded-[10px] border border-[#EAEAEA] bg-white px-5 text-sm font-medium text-[#111111] hover:bg-gray-50">
                     Annuler
                   </button>
                   <button
@@ -1685,7 +1766,7 @@ export default function ChefFormPage() {
                 </div>
 
                 <div className="mt-6 flex flex-col gap-3 sm:flex-row">
-                  <button type="button" onClick={() => router.push('/admin?section=chefs')} className="inline-flex h-11 items-center justify-center rounded-[10px] border border-[#EAEAEA] bg-white px-5 text-sm font-medium text-[#111111] hover:bg-gray-50">
+                  <button type="button" onClick={() => leaveForm()} className="inline-flex h-11 items-center justify-center rounded-[10px] border border-[#EAEAEA] bg-white px-5 text-sm font-medium text-[#111111] hover:bg-gray-50">
                     Annuler
                   </button>
                   <button

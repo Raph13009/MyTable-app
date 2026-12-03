@@ -1,6 +1,7 @@
 /* eslint-disable react/no-unescaped-entities */
 'use client'
 
+import { closeAdminEmbed, isAdminEmbedded } from '@/lib/admin/embed'
 import { useEffect, useState, useRef, useCallback } from 'react'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
@@ -11,6 +12,11 @@ import { useTranslation } from '@/hooks/useTranslation'
 import LanguageSwitcher from '@/components/LanguageSwitcher'
 import { formatDateForDisplay } from '@/lib/dateUtils'
 import { calculateBookingTotal } from '@/lib/bookingCalculations'
+import {
+  resolveBookingMenuLines,
+  sumMenuLinesTotal,
+  type BookingMenuLine,
+} from '@/lib/bookingMenuLines'
 import { trackEvent } from '@/lib/analytics/track'
 
 type Message = Database['public']['Tables']['messages']['Row']
@@ -158,7 +164,7 @@ export default function ChatInterface({
   const [showOfferModal, setShowOfferModal] = useState(false)
   const [showMenuModal, setShowMenuModal] = useState(false)
   const [showMealDetailsModal, setShowMealDetailsModal] = useState(false)
-  const [extras, setExtras] = useState<Array<{ name: string; price: number }>>([])
+  const [extras, setExtras] = useState<Array<{ name: string; price: number; quantity?: number }>>([])
   const [newExtraName, setNewExtraName] = useState('')
   const [newExtraPrice, setNewExtraPrice] = useState('')
   const [savingExtras, setSavingExtras] = useState(false)
@@ -203,7 +209,10 @@ export default function ChatInterface({
     childrenCountRef.current = childrenCount
   }, [childrenCount])
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false)
-  const [localExtras, setLocalExtras] = useState<Array<{ name: string; price: number }>>([])
+  const [localExtras, setLocalExtras] = useState<Array<{ name: string; price: number; quantity?: number }>>([])
+  const [menuLines, setMenuLines] = useState<BookingMenuLine[]>([])
+  const [chefMenus, setChefMenus] = useState<Array<{ id: string; name: string; price: number }>>([])
+  const [savingMenuLines, setSavingMenuLines] = useState(false)
   const messagesContainerRef = useRef<HTMLDivElement>(null)
   const messagesEndRef = useRef<HTMLDivElement>(null)
   const supabase = createClient()
@@ -711,7 +720,7 @@ export default function ChatInterface({
   // NO automatic updates of childrenCount - constraints are enforced at user action point only
   const handleGuestsChange = useCallback((newCountOrUpdater: number | ((prev: number) => number)) => {
     const canModify = bookingRequest?.status !== 'validated_by_client' && bookingRequest?.status !== 'cancelled' && bookingRequest?.status !== 'refused'
-    if (!bookingRequest?.id || !isClient || !canModify) {
+    if (!bookingRequest?.id || !isChef || !canModify) {
       return
     }
 
@@ -784,14 +793,14 @@ export default function ChatInterface({
 
     // Update guestsCount - this is the single source of truth for guests_count
     setGuestsCount(newCount)
-  }, [bookingRequest?.id, bookingRequest?.status, isClient])
+  }, [bookingRequest?.id, bookingRequest?.status, isChef])
 
   // Handler pour modifier le nombre d'enfants (mise à jour locale uniquement)
   // ARCHITECTURAL FIX: This handler ONLY updates childrenCount
   // NO automatic updates of guestsCount - constraints are enforced at user action point only
   const handleChildrenChange = useCallback((newCount: number) => {
     const canModify = bookingRequest?.status !== 'validated_by_client' && bookingRequest?.status !== 'cancelled' && bookingRequest?.status !== 'refused'
-    if (!bookingRequest?.id || !isClient || !canModify) {
+    if (!bookingRequest?.id || !isChef || !canModify) {
       return
     }
 
@@ -817,7 +826,7 @@ export default function ChatInterface({
     
     // Update childrenCount - this is the single source of truth for children_count
     setChildrenCount(newCount)
-  }, [bookingRequest?.id, bookingRequest?.status, isClient])
+  }, [bookingRequest?.id, bookingRequest?.status, isChef])
 
   // Charger les extras au montage
   useEffect(() => {
@@ -850,6 +859,45 @@ export default function ChatInterface({
       })
     }
   }, [bookingRequest?.menu_content])
+
+  // #28 — lignes menu + catalogues chef
+  useEffect(() => {
+    setMenuLines(
+      resolveBookingMenuLines({
+        menuLines: (bookingRequest as any)?.menu_lines,
+        menuId: bookingRequest?.menu_id,
+        menuName: menuDetails?.name,
+        menuPrice: menuDetails?.price,
+        guestsCount: bookingRequest?.guests_count,
+      })
+    )
+  }, [
+    bookingRequest?.menu_lines,
+    bookingRequest?.menu_id,
+    bookingRequest?.guests_count,
+    menuDetails?.name,
+    menuDetails?.price,
+  ])
+
+  useEffect(() => {
+    if (!isChef || !bookingRequest?.chef_id) return
+    const supabase = createClient()
+    supabase
+      .from('menus')
+      .select('id, name, price')
+      .eq('chef_id', bookingRequest.chef_id)
+      .then(({ data }) => {
+        if (Array.isArray(data)) {
+          setChefMenus(
+            data.map((m: any) => ({
+              id: m.id,
+              name: m.name,
+              price: Number(m.price) || 0,
+            }))
+          )
+        }
+      })
+  }, [isChef, bookingRequest?.chef_id])
 
   // Vérifier s'il y a des changements non sauvegardés
   useEffect(() => {
@@ -885,7 +933,7 @@ export default function ChatInterface({
     }
 
     const extraName = newExtraName.trim()
-    const newExtras = [...extras, { name: extraName, price }]
+    const newExtras = [...extras, { name: extraName, price, quantity: 1 }]
     setExtras(newExtras)
     setNewExtraName('')
     setNewExtraPrice('')
@@ -1033,13 +1081,12 @@ export default function ChatInterface({
         setLocalExtras(extras)
       }
 
-      // Sauvegarder le nombre de convives et d'enfants si modifié (client uniquement)
-      // CRITICAL: Use safe values instead of potentially function values
+      // #28 — convives / enfants : chef uniquement
       console.log('[handleSaveChanges] Checking for changes - safeGuestsCount:', safeGuestsCount, 'bookingRequest.guests_count:', bookingRequest?.guests_count)
       console.log('[handleSaveChanges] Checking for changes - safeChildrenCount:', safeChildrenCount, 'bookingRequest.children_count:', bookingRequest?.children_count)
       
-      const guestsChanged = isClient && safeGuestsCount !== (bookingRequest?.guests_count || 1)
-      const childrenChanged = isClient && safeChildrenCount !== (bookingRequest?.children_count || 0)
+      const guestsChanged = isChef && safeGuestsCount !== (bookingRequest?.guests_count || 1)
+      const childrenChanged = isChef && safeChildrenCount !== (bookingRequest?.children_count || 0)
       
       console.log('[handleSaveChanges] Changes detected - guestsChanged:', guestsChanged, 'childrenChanged:', childrenChanged)
       
@@ -1118,10 +1165,11 @@ export default function ChatInterface({
     setExtras(newExtras)
   }
 
-  // Calculer le prix total (utilise guestsCount local si modifié)
+  // Calculer le prix total (#28 : menu_lines × quantity + extras)
   const menuPrice = menuDetails?.price || 0
   const currentGuestsCount = guestsCount || bookingRequest?.guests_count || 0
-  const menuTotal = menuPrice * currentGuestsCount
+  const menuTotal =
+    menuLines.length > 0 ? sumMenuLinesTotal(menuLines) : menuPrice * currentGuestsCount
   const coursePricePerPerson = Number(bookingRequest?.budget || 0)
   const homeChefPricePerDay = Number(bookingRequest?.total_price || 0)
   const homeChefDaysCount = Array.isArray(bookingRequest?.selected_dates) ? bookingRequest.selected_dates.length : 0
@@ -1133,7 +1181,33 @@ export default function ChatInterface({
     periodDaysCount: homeChefDaysCount,
     isPriceCustom: false,
     extras,
+    menuLines,
   })
+
+  const persistMenuLines = async (nextLines: BookingMenuLine[]) => {
+    if (!bookingRequest?.id || !isChef || !canModifyBooking) return
+    setSavingMenuLines(true)
+    setMenuLines(nextLines)
+    try {
+      const response = await fetch('/api/booking-menu-lines', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ bookingRequestId: bookingRequest.id, menuLines: nextLines }),
+      })
+      const data = await response.json()
+      if (!response.ok) throw new Error(data.error || 'Erreur menus')
+      if (typeof data.guestsCount === 'number') setGuestsCount(data.guestsCount)
+      if (bookingRequest) {
+        ;(bookingRequest as any).menu_lines = data.menuLines
+        ;(bookingRequest as any).guests_count = data.guestsCount
+      }
+    } catch (error: any) {
+      console.error('[persistMenuLines]', error)
+      alert(error.message || 'Erreur lors de la mise à jour des menus')
+    } finally {
+      setSavingMenuLines(false)
+    }
+  }
 
   // Détecter si un message est un message système (notification)
   const isSystemMessage = (content: string) => {
@@ -1432,6 +1506,11 @@ export default function ChatInterface({
 
   // Gestion du retour avec animation
   const handleBackClick = () => {
+    // Ouvert dans le panneau latéral de l'admin : on le ferme au lieu de naviguer.
+    if (isAdminEmbedded()) {
+      closeAdminEmbed()
+      return
+    }
     setIsNavigatingBack(true)
     setTimeout(() => {
       if (cameFromAdmin || isAdmin) {
@@ -2283,7 +2362,7 @@ export default function ChatInterface({
                     </div>
                     <div>
                       <p className="text-xs text-gray-500 mb-0.5">{t('booking.guestsCount')}</p>
-                          {isClient && canModifyBooking ? (
+                          {isChef && canModifyBooking ? (
                         <div className="space-y-2.5">
                           <div className="flex items-center gap-2">
                             <button
@@ -2428,35 +2507,158 @@ export default function ChatInterface({
               )}
 
               {/* Menu sélectionné - uniquement pour repas à domicile */}
-              {bookingRequest?.service_type === 'repas_domicile' && !isReplacementBooking && menuDetails ? (
+              {bookingRequest?.service_type === 'repas_domicile' && !isReplacementBooking && menuLines.length > 0 ? (
                 <div>
                   <h3 className="text-[11px] font-semibold text-gray-700 uppercase tracking-[0.08em] mb-2 letter-spacing-tight">Menu</h3>
-                  <div className="bg-white rounded-xl border border-gray-300 shadow-md p-3.5">
-                    <p className="text-base font-semibold text-black mb-1">{menuDetails.name}</p>
-                    {menuDetails.description && (
-                      <p className="text-xs text-gray-600 mb-3 line-clamp-2">{menuDetails.description}</p>
-                    )}
-                    <div className="pt-2.5 border-t border-gray-300 space-y-2">
-                      <div className="flex items-center justify-between text-xs">
-                        <span className="text-gray-600 font-medium">{t('booking.pricePerMenu')}</span>
-                        <span className="font-semibold text-black">{menuPrice.toFixed(2)} €</span>
+                  <div className="bg-white rounded-xl border border-gray-300 shadow-md p-3.5 space-y-3">
+                    {menuLines.map((line, index) => (
+                      <div key={`${line.menu_id || line.name}-${index}`} className="space-y-1.5">
+                        <div className="flex items-start justify-between gap-2">
+                          <p className="text-sm font-semibold text-black flex-1">{line.name}</p>
+                          {isChef && canModifyBooking && menuLines.length > 1 && (
+                            <button
+                              type="button"
+                              disabled={savingMenuLines}
+                              onClick={() =>
+                                persistMenuLines(menuLines.filter((_, i) => i !== index))
+                              }
+                              className="text-xs text-red-600 hover:underline disabled:opacity-40"
+                            >
+                              {t('common.remove') !== 'common.remove' ? t('common.remove') : 'Retirer'}
+                            </button>
+                          )}
+                        </div>
+                        <div className="flex items-center justify-between text-xs gap-2">
+                          <span className="text-gray-600">{line.unit_price.toFixed(2)} € / menu</span>
+                          {isChef && canModifyBooking ? (
+                            <div className="flex items-center gap-1.5">
+                              <span className="text-gray-500">{locale === 'en' ? 'Qty' : 'Qté'}</span>
+                              <button
+                                type="button"
+                                disabled={savingMenuLines || line.quantity <= 1}
+                                onClick={() => {
+                                  const next = menuLines.map((l, i) =>
+                                    i === index ? { ...l, quantity: Math.max(1, l.quantity - 1) } : l
+                                  )
+                                  persistMenuLines(next)
+                                }}
+                                className="w-7 h-7 rounded-lg border border-[#FBCF03] bg-[#FBCF03] disabled:opacity-30"
+                                aria-label="-"
+                              >
+                                −
+                              </button>
+                              <span className="min-w-[1.5rem] text-center font-semibold">{line.quantity}</span>
+                              <button
+                                type="button"
+                                disabled={savingMenuLines}
+                                onClick={() => {
+                                  const next = menuLines.map((l, i) =>
+                                    i === index ? { ...l, quantity: l.quantity + 1 } : l
+                                  )
+                                  persistMenuLines(next)
+                                }}
+                                className="w-7 h-7 rounded-lg border border-[#FBCF03] bg-[#FBCF03]"
+                                aria-label="+"
+                              >
+                                +
+                              </button>
+                            </div>
+                          ) : (
+                            <span className="font-semibold text-black">
+                              × {line.quantity}
+                            </span>
+                          )}
+                        </div>
+                        <div className="flex justify-between text-xs font-medium pt-1 border-t border-gray-100">
+                          <span className="text-gray-500">{t('booking.subtotal')}</span>
+                          <span>{(line.unit_price * line.quantity).toFixed(2)} €</span>
+                        </div>
                       </div>
-                      <div className="flex items-center justify-between text-xs">
-                        <span className="text-gray-600 font-medium">Nombre de menus</span>
-                        <span className="font-semibold text-black">{currentGuestsCount} {currentGuestsCount === 1 ? t('booking.menu') : t('booking.menus')}</span>
-                      </div>
-                      <div className="flex items-center justify-between text-sm font-semibold pt-2.5 border-t border-gray-300">
-                        <span className="text-black">{t('booking.subtotal')}</span>
-                        <span className="text-black font-bold">{menuTotal.toFixed(2)} €</span>
-                      </div>
+                    ))}
+                    <div className="flex items-center justify-between text-sm font-semibold pt-2 border-t border-gray-300">
+                      <span className="text-black">{t('booking.subtotal')}</span>
+                      <span className="text-black font-bold">{menuTotal.toFixed(2)} €</span>
                     </div>
+                    {isChef && canModifyBooking && chefMenus.length > 0 && (
+                      <div className="pt-1">
+                        <label className="block text-xs text-gray-500 mb-1">
+                          {locale === 'en' ? 'Add a menu' : 'Ajouter un menu'}
+                        </label>
+                        <select
+                          disabled={savingMenuLines}
+                          className="w-full text-sm border border-gray-200 rounded-lg px-2 py-2"
+                          defaultValue=""
+                          onChange={(e) => {
+                            const menuId = e.target.value
+                            e.target.value = ''
+                            const menu = chefMenus.find((m) => m.id === menuId)
+                            if (!menu) return
+                            const existing = menuLines.findIndex((l) => l.menu_id === menu.id)
+                            if (existing >= 0) {
+                              const next = menuLines.map((l, i) =>
+                                i === existing ? { ...l, quantity: l.quantity + 1 } : l
+                              )
+                              persistMenuLines(next)
+                              return
+                            }
+                            persistMenuLines([
+                              ...menuLines,
+                              {
+                                menu_id: menu.id,
+                                name: menu.name,
+                                unit_price: menu.price,
+                                quantity: 1,
+                              },
+                            ])
+                          }}
+                        >
+                          <option value="" disabled>
+                            {locale === 'en' ? 'Choose…' : 'Choisir…'}
+                          </option>
+                          {chefMenus.map((m) => (
+                            <option key={m.id} value={m.id}>
+                              {m.name} — {m.price.toFixed(2)} €
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    )}
                   </div>
                 </div>
               ) : bookingRequest?.service_type === 'repas_domicile' && !isReplacementBooking ? (
                 <div>
                   <h3 className="text-[11px] font-semibold text-gray-700 uppercase tracking-[0.08em] mb-2 letter-spacing-tight">Menu</h3>
-                  <div className="bg-white rounded-xl border border-gray-300 shadow-md p-3.5">
+                  <div className="bg-white rounded-xl border border-gray-300 shadow-md p-3.5 space-y-2">
                     <p className="text-sm text-gray-500">{t('booking.noMenuSelected')}</p>
+                    {isChef && canModifyBooking && chefMenus.length > 0 && (
+                      <select
+                        disabled={savingMenuLines}
+                        className="w-full text-sm border border-gray-200 rounded-lg px-2 py-2"
+                        defaultValue=""
+                        onChange={(e) => {
+                          const menu = chefMenus.find((m) => m.id === e.target.value)
+                          e.target.value = ''
+                          if (!menu) return
+                          persistMenuLines([
+                            {
+                              menu_id: menu.id,
+                              name: menu.name,
+                              unit_price: menu.price,
+                              quantity: Math.max(1, currentGuestsCount || 1),
+                            },
+                          ])
+                        }}
+                      >
+                        <option value="" disabled>
+                          {locale === 'en' ? 'Add a menu…' : 'Ajouter un menu…'}
+                        </option>
+                        {chefMenus.map((m) => (
+                          <option key={m.id} value={m.id}>
+                            {m.name} — {m.price.toFixed(2)} €
+                          </option>
+                        ))}
+                      </select>
+                    )}
                   </div>
                 </div>
               ) : null}
@@ -2466,11 +2668,54 @@ export default function ChatInterface({
                 <h3 className="text-[11px] font-semibold text-gray-700 uppercase tracking-[0.08em] mb-2 letter-spacing-tight">Extras</h3>
                 {extras.length > 0 ? (
                   <div className="space-y-1.5 mb-3">
-                    {extras.map((extra, index) => (
-                      <div key={index} className="flex items-center justify-between bg-white rounded-lg border border-gray-300 shadow-md p-2.5">
+                    {extras.map((extra, index) => {
+                      const qty = Math.max(1, Math.floor(extra.quantity || 1))
+                      return (
+                      <div key={index} className="flex items-center justify-between bg-white rounded-lg border border-gray-300 shadow-md p-2.5 gap-2">
                         <span className="text-sm font-medium text-black flex-1">{extra.name}</span>
-                        <div className="flex items-center gap-3">
-                          <span className="text-sm font-medium text-black">{extra.price.toFixed(2)} €</span>
+                        <div className="flex items-center gap-2">
+                          {isChef && canModifyBooking ? (
+                            <div className="flex items-center gap-1">
+                              <button
+                                type="button"
+                                disabled={savingExtras || qty <= 1}
+                                className="w-6 h-6 rounded border border-gray-200 text-xs disabled:opacity-30"
+                                onClick={() => {
+                                  setExtras((prev) =>
+                                    prev.map((e, i) =>
+                                      i === index
+                                        ? { ...e, quantity: Math.max(1, (e.quantity || 1) - 1) }
+                                        : e
+                                    )
+                                  )
+                                }}
+                              >
+                                −
+                              </button>
+                              <span className="text-xs font-semibold min-w-[1.25rem] text-center">{qty}</span>
+                              <button
+                                type="button"
+                                disabled={savingExtras}
+                                className="w-6 h-6 rounded border border-gray-200 text-xs"
+                                onClick={() => {
+                                  setExtras((prev) =>
+                                    prev.map((e, i) =>
+                                      i === index
+                                        ? { ...e, quantity: (e.quantity || 1) + 1 }
+                                        : e
+                                    )
+                                  )
+                                }}
+                              >
+                                +
+                              </button>
+                            </div>
+                          ) : (
+                            <span className="text-xs text-gray-500">× {qty}</span>
+                          )}
+                          <span className="text-sm font-medium text-black">
+                            {(extra.price * qty).toFixed(2)} €
+                          </span>
                           {isChef && canModifyBooking && (
                             <button
                               onClick={() => handleRemoveExtra(index)}
@@ -2485,7 +2730,8 @@ export default function ChatInterface({
                           )}
                         </div>
                       </div>
-                    ))}
+                      )
+                    })}
                   </div>
                 ) : (
                   <p className="text-sm text-gray-500 mb-3">{t('booking.noExtras')}</p>

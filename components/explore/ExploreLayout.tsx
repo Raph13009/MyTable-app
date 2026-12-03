@@ -3,11 +3,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { ArrowLeft } from 'lucide-react'
-import { ChefMapPopup } from './ChefMapPopup'
 import { ChefList } from './ChefList'
+import { ChefMapPopup } from './ChefMapPopup'
+import { ChefProfilePanel } from './ChefProfilePanel'
 import { ExploreMap } from './ExploreMap'
 import { LocationSearchBar } from './LocationSearchBar'
 import { ExploreChef } from './types'
+import { prefetchChefProfile } from '@/lib/chefProfile'
 import { FRANCE_CENTER, FRANCE_ZOOM, EMBEDDED_FRANCE_ZOOM, RegionBBox, getChefAvailabilityRadiusKm } from '@/lib/regions'
 import BookingLanguageSwitcher from '@/components/BookingLanguageSwitcher'
 import { useTranslation } from '@/hooks/useTranslation'
@@ -18,6 +20,15 @@ import {
   type ExploreLocationSelection,
   type ExploreLocationSuggestion,
 } from '@/lib/exploreLocationSearch'
+import { slugToCityName } from '@/lib/geocodeCitySlug'
+import {
+  markExploreEventBriefDismissed,
+  readExploreEventBriefFromSession,
+  wasExploreEventBriefDismissed,
+  writeExploreEventBriefToSession,
+  type ExploreEventBrief,
+} from '@/lib/exploreEventBrief'
+import { EventBriefModal } from './EventBriefModal'
 
 interface ExploreLayoutProps {
   chefs: ExploreChef[]
@@ -114,7 +125,53 @@ export function ExploreLayout({
   const sheetDragRef = useRef<{ startY: number; startTranslate: number; hasMoved: boolean } | null>(null)
   const [mobileSheetSnap, setMobileSheetSnap] = useState<'bottom' | 'mid' | 'full'>('bottom')
   const [mobileSheetDragTranslate, setMobileSheetDragTranslate] = useState<number | null>(null)
+  const [profileChefId, setProfileChefId] = useState<string | null>(null)
+  const [eventBrief, setEventBrief] = useState<ExploreEventBrief | null>(null)
+  const [showEventBriefModal, setShowEventBriefModal] = useState(false)
   const selectedChefId = pinnedChefId ?? hoveredChefId
+  const profileChef = useMemo(
+    () => (profileChefId ? chefs.find((chef) => chef.id === profileChefId) || null : null),
+    [chefs, profileChefId]
+  )
+  const eventBriefCitySeed = useMemo(() => {
+    // Prefill ville courte depuis le slug de route (ex. /explore/lyon → Lyon).
+    if (initialFocusedRegionSlug) return slugToCityName(initialFocusedRegionSlug)
+    if (initialLocation?.label) {
+      return initialLocation.label.split(',')[0]?.trim() || initialLocation.label
+    }
+    return ''
+  }, [initialFocusedRegionSlug, initialLocation])
+
+  useEffect(() => {
+    const stored = readExploreEventBriefFromSession()
+    if (stored) {
+      setEventBrief(stored)
+      return
+    }
+    if (!wasExploreEventBriefDismissed()) {
+      setShowEventBriefModal(true)
+    }
+  }, [])
+
+  const openChefProfile = useCallback((chef: ExploreChef) => {
+    setPinnedChefId(chef.id)
+    setHoveredChefId(null)
+    setProfileChefId(chef.id)
+    prefetchChefProfile(chef.slug)
+  }, [])
+
+  const handleViewProfile = useCallback(
+    (chef: ExploreChef) => {
+      openChefProfile(chef)
+    },
+    [openChefProfile]
+  )
+
+  const handleCloseProfile = useCallback(() => {
+    setProfileChefId(null)
+    // Sur mobile on garde le pin pour revenir à la card compacte au-dessus de la map
+    if (!isMobile) setPinnedChefId(null)
+  }, [isMobile])
 
   const sortedChefs = useMemo(() => {
     return [...chefs].sort((a, b) => a.name.localeCompare(b.name, locale))
@@ -246,24 +303,44 @@ export function ExploreLayout({
     cardRefs.current[chefId] = element
   }, [])
 
-  const handleChefBubbleClick = useCallback((chefId: string) => {
-    setPinnedChefId(chefId)
-    setHoveredChefId(null)
-  }, [])
+  const handleChefBubbleClick = useCallback(
+    (chefId: string) => {
+      // Mobile : card flottante compacte (gap sous la card). Desktop : fiche profil.
+      if (isMobile) {
+        setPinnedChefId(chefId)
+        setHoveredChefId(null)
+        setProfileChefId(null)
+        return
+      }
+      const chef = chefs.find((item) => item.id === chefId)
+      if (!chef) return
+      openChefProfile(chef)
+    },
+    [isMobile, chefs, openChefProfile]
+  )
 
   const handleSelectionClear = useCallback(() => {
     setPinnedChefId(null)
     setHoveredChefId(null)
+    setProfileChefId(null)
   }, [])
 
   const handleChefHover = useCallback((chefId: string | null) => {
     setHoveredChefId(chefId)
   }, [])
 
-  const handleChefNameToggle = useCallback((chefId: string) => {
-    setPinnedChefId((prev) => (prev === chefId ? null : chefId))
-    setHoveredChefId((prev) => (prev === chefId ? null : prev))
-  }, [])
+  const handleChefNameToggle = useCallback(
+    (chefId: string) => {
+      if (profileChefId === chefId) {
+        handleCloseProfile()
+        return
+      }
+      const chef = chefs.find((item) => item.id === chefId)
+      if (!chef) return
+      openChefProfile(chef)
+    },
+    [chefs, profileChefId, openChefProfile, handleCloseProfile]
+  )
 
   const applySuggestion = (suggestion: ExploreLocationSuggestion) => {
     const state = buildSearchStateFromSelection(suggestion)
@@ -536,7 +613,7 @@ export function ExploreLayout({
                 </div>
                 <div
                   ref={mobileSheetScrollRef}
-                  className={`explore-scroll explore-scroll--hidden h-[calc(100%-72px)] overscroll-contain px-4 pb-[calc(env(safe-area-inset-bottom)+8rem)] ${
+                  className={`explore-scroll explore-scroll--hidden h-[calc(100%-72px)] overscroll-contain px-4 pb-[max(2rem,calc(env(safe-area-inset-bottom)+2rem))] ${
                     mobileSheetSnap === 'bottom' ? 'overflow-hidden' : 'overflow-y-auto'
                   }`}
                 >
@@ -548,6 +625,7 @@ export function ExploreLayout({
                       outOfRangeChefIds={outOfRangeChefIdsSet}
                       onChefMountRef={handleChefMountRef}
                       onChefNameClick={handleChefNameToggle}
+                      onViewProfile={handleViewProfile}
                       forceMobileCardStyle
                       compact
                       breakOutOfIframe={embedded}
@@ -557,17 +635,27 @@ export function ExploreLayout({
                 </div>
               </aside>
             )}
-            {useBottomCardOnMobile && pinnedChefId && (() => {
+            {useBottomCardOnMobile && pinnedChefId && !profileChef && (() => {
               const chef = mapDataChefs.find((c) => c.id === pinnedChefId)
               if (!chef) return null
               return (
                 <ChefMapPopup
                   chef={chef}
                   onRequestClose={() => setPinnedChefId(null)}
+                  onViewProfile={handleViewProfile}
                   bottomSheet
                 />
               )
             })()}
+            {profileChef && (
+              <ChefProfilePanel
+                chef={profileChef}
+                variant="sheet"
+                onClose={handleCloseProfile}
+                sitBelowOverlay={useExplore2MobileLayout}
+                eventBrief={eventBrief}
+              />
+            )}
           </div>
         ) : (
           <div className="w-full overflow-hidden h-[calc(100dvh-64px)] lg:h-[calc(100dvh-84px)]">
@@ -579,23 +667,33 @@ export function ExploreLayout({
                     : 'w-full lg:w-1/2 opacity-100'
                 }`}
               >
-                <div
-                  ref={desktopListScrollRef}
-                  className={`explore-scroll explore-scroll--hidden h-full overflow-y-auto px-4 pb-10 pt-5 sm:px-6 lg:px-8 ${
-                    viewMode === 'map' ? 'invisible' : 'visible'
-                  }`}
-                >
-                  <ChefList
-                    chefs={desktopListChefs}
-                    onChefHover={handleChefHover}
-                    highlightedChefId={selectedChefId}
-                    outOfRangeChefIds={outOfRangeChefIdsSet}
-                    onChefMountRef={handleChefMountRef}
-                    onChefNameClick={handleChefNameToggle}
-                    horizontal
-                    breakOutOfIframe={embedded}
+                {viewMode === 'list' && profileChef ? (
+                  <ChefProfilePanel
+                    chef={profileChef}
+                    variant="pane"
+                    onClose={handleCloseProfile}
+                    eventBrief={eventBrief}
                   />
-                </div>
+                ) : (
+                  <div
+                    ref={desktopListScrollRef}
+                    className={`explore-scroll explore-scroll--hidden h-full overflow-y-auto px-4 pb-10 pt-5 sm:px-6 lg:px-8 ${
+                      viewMode === 'map' ? 'invisible' : 'visible'
+                    }`}
+                  >
+                    <ChefList
+                      chefs={desktopListChefs}
+                      onChefHover={handleChefHover}
+                      highlightedChefId={selectedChefId}
+                      outOfRangeChefIds={outOfRangeChefIdsSet}
+                      onChefMountRef={handleChefMountRef}
+                      onChefNameClick={handleChefNameToggle}
+                      onViewProfile={handleViewProfile}
+                      horizontal
+                      breakOutOfIframe={embedded}
+                    />
+                  </div>
+                )}
               </div>
 
               <div
@@ -650,10 +748,35 @@ export function ExploreLayout({
                   </div>
                 </div>
               </div>
+              {viewMode === 'map' && profileChef && (
+                <ChefProfilePanel
+                  chef={profileChef}
+                  variant="drawer"
+                  onClose={handleCloseProfile}
+                  eventBrief={eventBrief}
+                />
+              )}
             </div>
           </div>
         )}
       </section>
+
+      <EventBriefModal
+        open={showEventBriefModal}
+        initialCity={eventBriefCitySeed}
+        onComplete={(brief) => {
+          writeExploreEventBriefToSession(brief)
+          setEventBrief(brief)
+          setShowEventBriefModal(false)
+          if (brief.city.trim()) {
+            setSearchQuery(brief.city.trim())
+          }
+        }}
+        onSkip={() => {
+          markExploreEventBriefDismissed()
+          setShowEventBriefModal(false)
+        }}
+      />
     </main>
   )
 }
