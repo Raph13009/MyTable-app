@@ -54,19 +54,41 @@ export async function GET(request: NextRequest) {
     const bookingIds = [
       ...new Set(convs.map((c) => c.booking_request_id).filter((id): id is string => Boolean(id))),
     ]
+    const convIds = convs.map((c) => c.id)
+
+    // Réservations et derniers messages en parallèle (indépendants l'un de l'autre).
+    const [bookingsResult, messagesResult] = await Promise.all([
+      bookingIds.length > 0
+        ? supabaseAdmin
+            .from('booking_requests')
+            .select(
+              'id, status, created_at, first_name, last_name, email, booking_date, city, guests_count, chef_id'
+            )
+            .in('id', bookingIds)
+        : Promise.resolve({ data: [], error: null }),
+      convIds.length > 0
+        ? supabaseAdmin
+            .from('messages')
+            .select('conversation_id, content, created_at, sender_email')
+            .in('conversation_id', convIds)
+            .order('created_at', { ascending: false })
+            .limit(Math.min(convIds.length * 3, 500))
+        : Promise.resolve({ data: [], error: null }),
+    ])
+
+    if (bookingsResult.error) throw bookingsResult.error
+    if (messagesResult.error) throw messagesResult.error
 
     const bookingsById = new Map<string, any>()
-    if (bookingIds.length > 0) {
-      const { data: bookings, error: bookingsError } = await supabaseAdmin
-        .from('booking_requests')
-        .select(
-          'id, status, created_at, first_name, last_name, email, booking_date, city, guests_count, chef_id'
-        )
-        .in('id', bookingIds)
+    for (const row of bookingsResult.data || []) {
+      bookingsById.set((row as any).id, row)
+    }
 
-      if (bookingsError) throw bookingsError
-      for (const row of bookings || []) {
-        bookingsById.set((row as any).id, row)
+    const lastMessageByConv = new Map<string, any>()
+    for (const msg of messagesResult.data || []) {
+      const m = msg as any
+      if (!lastMessageByConv.has(m.conversation_id)) {
+        lastMessageByConv.set(m.conversation_id, m)
       }
     }
 
@@ -89,26 +111,6 @@ export async function GET(request: NextRequest) {
       for (const row of chefs || []) {
         const c = row as any
         chefsById.set(c.id, { name: c.name, profile_picture: c.profile_picture })
-      }
-    }
-
-    const convIds = convs.map((c) => c.id)
-    const lastMessageByConv = new Map<string, any>()
-    if (convIds.length > 0) {
-      // Une seule requête ; on garde le plus récent par conversation.
-      const { data: messages, error: messagesError } = await supabaseAdmin
-        .from('messages')
-        .select('conversation_id, content, created_at, sender_email')
-        .in('conversation_id', convIds)
-        .order('created_at', { ascending: false })
-        .limit(Math.min(convIds.length * 3, 500))
-
-      if (messagesError) throw messagesError
-      for (const msg of messages || []) {
-        const m = msg as any
-        if (!lastMessageByConv.has(m.conversation_id)) {
-          lastMessageByConv.set(m.conversation_id, m)
-        }
       }
     }
 

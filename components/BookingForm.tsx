@@ -33,6 +33,10 @@ import {
 } from '@/lib/analytics/booking-funnel'
 import { BOOKING_FALLBACK_RADIUS_KM } from '@/lib/geo'
 import { resolveBookingAddress } from '@/lib/bookingAddress'
+import {
+  defaultPostalCodeForFrenchCity,
+  lookupFrenchCityPostalCode,
+} from '@/lib/mapboxPlace'
 import { splitFullNameForBooking } from '@/lib/splitFullName'
 import { EventAddressAutocomplete } from '@/components/booking/EventAddressAutocomplete'
 import { AnnexChefCard } from '@/components/booking/AnnexChefCard'
@@ -320,6 +324,9 @@ export default function BookingForm({ chef, chefName, menus }: BookingFormProps)
         ? readExploreEventBriefFromSearchParams(new URLSearchParams(window.location.search))
         : null
     const brief = fromUrl ?? (typeof window !== 'undefined' ? readExploreEventBriefFromSession() : null)
+    const briefCity = brief?.city ?? ''
+    const briefPostal = briefCity ? defaultPostalCodeForFrenchCity(briefCity) ?? '' : ''
+    const briefAddress = [briefCity, briefPostal].filter(Boolean).join(' ').trim()
 
     setFormData({
       fullName: '',
@@ -329,10 +336,10 @@ export default function BookingForm({ chef, chefName, menus }: BookingFormProps)
       bookingDate: brief?.date ?? '',
       isDateFlexible: false,
       alternativeDates: [],
-      eventAddress: brief?.city ?? '',
-      fullAddress: brief?.city ?? '',
-      city: brief?.city ?? '',
-      postalCode: '',
+      eventAddress: briefAddress || briefCity,
+      fullAddress: briefAddress || briefCity,
+      city: briefCity,
+      postalCode: briefPostal,
       guestsCount: brief ? String(brief.guests) : '2',
       childrenCount: '0',
       mealTime: '' as 'dejeuner' | 'diner' | '',
@@ -348,7 +355,7 @@ export default function BookingForm({ chef, chefName, menus }: BookingFormProps)
       notes: '',
       shareWithNearbyChefs: false,
       nearbyChefIds: [],
-      manualAddressMode: Boolean(brief?.city),
+      manualAddressMode: Boolean(briefCity),
     })
 
     if (brief) {
@@ -359,6 +366,44 @@ export default function BookingForm({ chef, chefName, menus }: BookingFormProps)
     setClientMapCoords(null)
     setNearbyChefsLoading(false)
   }, [chef.id, menus])
+
+  // Ville déjà renseignée (brief / saisie manuelle) → code postal par défaut si vide
+  useEffect(() => {
+    const city = formData.city.trim()
+    if (!city || formData.postalCode.trim()) return
+
+    const known = defaultPostalCodeForFrenchCity(city)
+    if (known) {
+      setFormData((prev) => {
+        if (prev.postalCode.trim() || prev.city.trim() !== city) return prev
+        const nextAddress = [city, known].filter(Boolean).join(' ').trim()
+        return {
+          ...prev,
+          postalCode: known,
+          fullAddress: nextAddress,
+          eventAddress: nextAddress,
+        }
+      })
+      return
+    }
+
+    const controller = new AbortController()
+    void lookupFrenchCityPostalCode(city, controller.signal).then((postal) => {
+      if (!postal) return
+      setFormData((prev) => {
+        if (prev.postalCode.trim() || prev.city.trim() !== city) return prev
+        const nextAddress = [city, postal].filter(Boolean).join(' ').trim()
+        return {
+          ...prev,
+          postalCode: postal,
+          fullAddress: nextAddress,
+          eventAddress: nextAddress,
+        }
+      })
+    })
+
+    return () => controller.abort()
+  }, [formData.city, formData.postalCode])
 
   useEffect(() => {
     const resolved = resolveBookingAddress(formData)
@@ -1791,10 +1836,27 @@ export default function BookingForm({ chef, chefName, menus }: BookingFormProps)
               </div>
               <div className="w-full">
                 <p className="mb-2 text-sm font-medium text-neutral-800">{t('booking.mealTime')} *</p>
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid h-[46px] sm:h-[50px] md:h-[42px] grid-cols-2 gap-0.5 rounded-lg border-2 border-gray-300 bg-neutral-50 p-0.5">
                   {([
-                    { value: 'dejeuner' as const, label: t('booking.mealTimeLunch') },
-                    { value: 'diner' as const, label: t('booking.mealTimeDinner') },
+                    {
+                      value: 'dejeuner' as const,
+                      label: t('booking.mealTimeLunch'),
+                      icon: (
+                        <svg className="h-3.5 w-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden>
+                          <circle cx="12" cy="12" r="4" />
+                          <path strokeLinecap="round" d="M12 2v2.2M12 19.8V22M4.2 12H2M22 12h-2.2M5.6 5.6l1.6 1.6M16.8 16.8l1.6 1.6M18.4 5.6l-1.6 1.6M7.2 16.8l-1.6 1.6" />
+                        </svg>
+                      ),
+                    },
+                    {
+                      value: 'diner' as const,
+                      label: t('booking.mealTimeDinner'),
+                      icon: (
+                        <svg className="h-3.5 w-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden>
+                          <path strokeLinecap="round" strokeLinejoin="round" d="M20.5 14.5A8.5 8.5 0 1111 4.2 6.8 6.8 0 0020.5 14.5z" />
+                        </svg>
+                      ),
+                    },
                   ]).map((option) => {
                     const selected = formData.mealTime === option.value
                     return (
@@ -1810,14 +1872,15 @@ export default function BookingForm({ chef, chefName, menus }: BookingFormProps)
                             return next
                           })
                         }}
-                        className={`rounded-xl border px-4 py-3.5 text-left transition-all duration-150 ${
+                        className={`inline-flex h-full items-center justify-center gap-1.5 rounded-md px-2 text-[13px] font-semibold transition-all duration-150 sm:text-sm ${
                           selected
-                            ? 'border-[#FBCF03] bg-[#FBCF03]/15 shadow-sm'
-                            : 'border-neutral-200 bg-white hover:border-[#FBCF03]/50'
+                            ? 'bg-[#FBCF03] text-neutral-900 shadow-sm'
+                            : 'text-neutral-600 hover:bg-white hover:text-neutral-900'
                         }`}
                         aria-pressed={selected}
                       >
-                        <span className="block text-[15px] font-semibold text-neutral-900">{option.label}</span>
+                        {option.icon}
+                        <span>{option.label}</span>
                       </button>
                     )
                   })}
@@ -2083,16 +2146,22 @@ export default function BookingForm({ chef, chefName, menus }: BookingFormProps)
 
       {currentPage === 3 && (
       <div className={`px-1 sm:px-2 space-y-5 sm:space-y-6 flex-1 transition-all duration-200 ease-out ${isStepVisible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-1'}`}>
-        <div>
-          <h2 className="text-xl sm:text-2xl font-semibold tracking-[0.01em] text-neutral-900">
-            {t('booking.annexStepTitle')}
-          </h2>
-          <p className="mt-2 text-sm leading-relaxed text-neutral-600">
-            {t('booking.annexStepDescription', { chefName: chefFirstName })}
-          </p>
-          <p className="mt-2 text-xs font-medium text-neutral-500">
-            {t('booking.recommendedNearbyChefsMicrocopy')}
-          </p>
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+          <div className="min-w-0 max-w-2xl">
+            <h2 className="text-xl sm:text-2xl font-semibold tracking-[0.01em] text-neutral-900">
+              {t('booking.annexStepTitle')}
+            </h2>
+            <p className="mt-2 text-sm leading-relaxed text-neutral-600 sm:text-[15px]">
+              {t('booking.annexStepDescription', { chefName: chefFirstName })}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={skipAnnexStep}
+            className="shrink-0 self-start rounded-full border border-black bg-white px-5 py-2.5 text-sm font-semibold text-neutral-900 shadow-[3px_3px_0_0_#111] transition hover:translate-x-[1px] hover:translate-y-[1px] hover:shadow-[2px_2px_0_0_#111] active:translate-x-[2px] active:translate-y-[2px] active:shadow-none"
+          >
+            {t('booking.annexSkipStep')}
+          </button>
         </div>
 
         {nearbyChefsLoading && resolvedNearbyChefs.length === 0 && (
@@ -2104,53 +2173,41 @@ export default function BookingForm({ chef, chefName, menus }: BookingFormProps)
         )}
 
         {resolvedNearbyChefs.length > 0 && (
-          <div className="space-y-3">
-            <p className="text-sm font-medium text-neutral-700">
-              {t('booking.annexMaxSelection')}
-            </p>
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              {resolvedNearbyChefs.map((nearbyChef) => {
+          <div className="space-y-4">
+            <div className="flex gap-3 overflow-x-auto pb-1 [-ms-overflow-style:none] [scrollbar-width:none] sm:grid sm:grid-cols-3 sm:gap-4 sm:overflow-visible sm:pb-0 [&::-webkit-scrollbar]:hidden">
+              {resolvedNearbyChefs.slice(0, 6).map((nearbyChef) => {
                 const selected = formData.nearbyChefIds.includes(nearbyChef.id)
                 const disabled = !selected && formData.nearbyChefIds.length >= 3
                 const dishPhotos = Array.isArray(nearbyChef.dish_photos)
                   ? nearbyChef.dish_photos.filter((url): url is string => typeof url === 'string' && url.length > 0).slice(0, 3)
                   : []
                 return (
-                  <AnnexChefCard
-                    key={nearbyChef.id}
-                    chef={{
-                      id: nearbyChef.id,
-                      name: nearbyChef.name,
-                      profile_picture: nearbyChef.profile_picture,
-                      dish_photos: dishPhotos,
-                      min_guests: nearbyChef.min_guests,
-                    }}
-                    selected={selected}
-                    disabled={disabled}
-                    onToggle={(next) => toggleNearbyChef(nearbyChef.id, next)}
-                    onViewProfile={() => {
-                      setSelectedNearbyChef(nearbyChef)
-                      setShowNearbyChefPopup(true)
-                    }}
-                  />
+                  <div key={nearbyChef.id} className="w-[42vw] max-w-[220px] shrink-0 sm:w-auto sm:max-w-none">
+                    <AnnexChefCard
+                      chef={{
+                        id: nearbyChef.id,
+                        name: nearbyChef.name,
+                        profile_picture: nearbyChef.profile_picture,
+                        dish_photos: dishPhotos,
+                        cuisine_style: nearbyChef.cuisine_style,
+                        min_guests: nearbyChef.min_guests,
+                      }}
+                      selected={selected}
+                      disabled={disabled}
+                      onToggle={(next) => toggleNearbyChef(nearbyChef.id, next)}
+                    />
+                  </div>
                 )
               })}
             </div>
+            <p className="text-sm font-semibold text-neutral-900">
+              {t('booking.recommendedNearbyChefsMicrocopy')}
+            </p>
             {errors.nearbyChefIds && (
               <p className="text-sm text-red-500">{errors.nearbyChefIds}</p>
             )}
           </div>
         )}
-
-        <div className="pt-1">
-          <button
-            type="button"
-            onClick={skipAnnexStep}
-            className="w-full sm:w-auto min-w-[220px] rounded-full border border-neutral-300 bg-white px-8 py-3 text-sm font-semibold text-neutral-700 transition hover:border-neutral-400 hover:bg-neutral-50"
-          >
-            {t('booking.annexSkipStep')}
-          </button>
-        </div>
       </div>
       )}
 

@@ -1,28 +1,34 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
+import Link from 'next/link'
 import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/Input'
 import { Textarea } from '@/components/ui/Textarea'
+import LanguageSwitcher from '@/components/LanguageSwitcher'
 import { useTranslation } from '@/hooks/useTranslation'
 import { getMinBookingDate } from '@/lib/dateUtils'
 import { createClient } from '@/lib/supabase/client'
 import { EventAddressAutocomplete } from '@/components/booking/EventAddressAutocomplete'
-import { GLOBAL_BUDGET_MIN, type GlobalServiceType } from '@/lib/globalBooking'
 import { splitFullNameForBooking } from '@/lib/splitFullName'
+import {
+  GLOBAL_SERVICE_COPY,
+  type GlobalServiceSlug,
+} from '@/lib/globalBookingRoutes'
 
-const SERVICES: Array<{ id: GlobalServiceType; labelFr: string; labelEn: string; unitFr: string }> = [
-  { id: 'repas_domicile', labelFr: 'Repas à domicile', labelEn: 'Home dining', unitFr: '€ / personne' },
-  { id: 'cours_cuisine', labelFr: 'Cours de cuisine', labelEn: 'Cooking class', unitFr: '€ / personne' },
-  { id: 'mise_en_demeure', labelFr: 'Chef à demeure', labelEn: 'Private chef', unitFr: '€ / jour' },
-]
+type GlobalBookingFormProps = {
+  serviceSlug: GlobalServiceSlug
+}
 
-export default function GlobalBookingForm() {
+export default function GlobalBookingForm({ serviceSlug }: GlobalBookingFormProps) {
+  const copy = GLOBAL_SERVICE_COPY[serviceSlug]
+  const serviceType = copy.serviceType
   const { locale } = useTranslation()
   const router = useRouter()
+
+  // Step 1 = détails, step 2 = compte (le service est déjà fixé par l’URL)
   const [page, setPage] = useState(1)
-  const [serviceType, setServiceType] = useState<GlobalServiceType | null>(null)
   const [budget, setBudget] = useState('')
   const [guestsCount, setGuestsCount] = useState('4')
   const [bookingDate, setBookingDate] = useState('')
@@ -53,42 +59,47 @@ export default function GlobalBookingForm() {
     })
   }, [])
 
-  const minBudget = serviceType ? GLOBAL_BUDGET_MIN[serviceType] : 0
-  const stepLabel = `${locale === 'en' ? 'Step' : 'Étape'} ${page} / 3`
+  const minBudget = copy.minBudget
+  const isEn = locale === 'en'
+  const title = isEn ? copy.titleEn : copy.titleFr
+  const subtitle = isEn ? copy.subtitleEn : copy.subtitleFr
+  const eyebrow = isEn ? copy.eyebrowEn : copy.eyebrowFr
+  const budgetUnit = isEn ? copy.budgetUnitEn : copy.budgetUnitFr
+
+  const steps = useMemo(
+    () => [
+      { id: 0, label: isEn ? 'Service' : 'Service', done: true },
+      { id: 1, label: isEn ? 'Details' : 'Détails', done: page > 1 },
+      { id: 2, label: isEn ? 'Account' : 'Compte', done: false },
+    ],
+    [isEn, page]
+  )
 
   const goNext = () => {
     setError('')
     if (page === 1) {
-      if (!serviceType) {
-        setError(locale === 'en' ? 'Choose a service' : 'Choisissez un service')
-        return
-      }
-      setPage(2)
-      return
-    }
-    if (page === 2) {
       const b = Number(budget)
       if (!Number.isFinite(b) || b < minBudget) {
-        setError(locale === 'en' ? `Minimum budget: ${minBudget} €` : `Budget minimum : ${minBudget} €`)
+        setError(isEn ? `Minimum budget: ${minBudget} €` : `Budget minimum : ${minBudget} €`)
         return
       }
       if (!guestsCount || Number(guestsCount) < 1) {
-        setError(locale === 'en' ? 'Guests required' : 'Nombre de convives requis')
+        setError(isEn ? 'Guests required' : 'Nombre de convives requis')
         return
       }
       if (!city || !postalCode) {
-        setError(locale === 'en' ? 'Address required' : 'Adresse requise')
+        setError(isEn ? 'Address required' : 'Adresse requise')
         return
       }
       if (serviceType === 'repas_domicile' && !mealTime) {
-        setError(locale === 'en' ? 'Meal time required' : 'Moment du repas requis')
+        setError(isEn ? 'Meal time required' : 'Moment du repas requis')
         return
       }
       if (serviceType !== 'mise_en_demeure' && !bookingDate) {
-        setError(locale === 'en' ? 'Date required' : 'Date requise')
+        setError(isEn ? 'Date required' : 'Date requise')
         return
       }
-      setPage(3)
+      setPage(2)
     }
   }
 
@@ -96,7 +107,7 @@ export default function GlobalBookingForm() {
     const supabase = createClient()
     if (userId) return true
     if (!email.trim() || !password) {
-      setError(locale === 'en' ? 'Email and password required' : 'Email et mot de passe requis')
+      setError(isEn ? 'Email and password required' : 'Email et mot de passe requis')
       return false
     }
     if (mode === 'signin') {
@@ -112,7 +123,7 @@ export default function GlobalBookingForm() {
     }
     const { firstName, lastName } = splitFullNameForBooking(fullName)
     if (!firstName || !phone.trim()) {
-      setError(locale === 'en' ? 'Name and phone required' : 'Nom et téléphone requis')
+      setError(isEn ? 'Name and phone required' : 'Nom et téléphone requis')
       return false
     }
     const res = await fetch('/api/auth/register', {
@@ -149,6 +160,10 @@ export default function GlobalBookingForm() {
       const ok = await ensureAuth()
       if (!ok) return
 
+      if (!fullName.trim() || !phone.trim()) {
+        setError(isEn ? 'Name and phone required' : 'Nom et téléphone requis')
+        return
+      }
       const { firstName, lastName } = splitFullNameForBooking(fullName)
       const res = await fetch('/api/bookings/global', {
         method: 'POST',
@@ -157,8 +172,8 @@ export default function GlobalBookingForm() {
           serviceType,
           budget: Number(budget),
           guestsCount: Number(guestsCount),
-          firstName: firstName || fullName.split(' ')[0] || 'Client',
-          lastName: lastName || fullName.split(' ').slice(1).join(' ') || '',
+          firstName: firstName || 'Client',
+          lastName: lastName || '—',
           phone: phone.trim(),
           city,
           postalCode,
@@ -176,247 +191,370 @@ export default function GlobalBookingForm() {
         return
       }
       router.push(data.matched > 0 ? '/dashboard?global=1' : '/dashboard?global=0')
-    } catch (e: any) {
-      setError(e?.message || 'Erreur')
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : 'Erreur')
     } finally {
       setSubmitting(false)
     }
   }
 
   return (
-    <div className="mx-auto max-w-xl px-4 py-8">
-      <h1 className="mb-2 text-2xl font-bold text-black">
-        {locale === 'en' ? 'Find your chef' : 'Trouver votre chef'}
-      </h1>
-      <p className="mb-2 text-sm text-neutral-600">
-        {locale === 'en'
-          ? 'Tell us about your event — we match you with up to 3 chefs.'
-          : 'Décrivez votre événement — nous sélectionnons jusqu’à 3 chefs.'}
-      </p>
-      <p className="mb-6 text-xs font-medium uppercase tracking-wide text-neutral-500">{stepLabel}</p>
-
-      <div className="space-y-4">
-        {page === 1 && (
-          <div className="space-y-3">
-            {SERVICES.map((s) => (
-              <button
-                key={s.id}
-                type="button"
-                onClick={() => setServiceType(s.id)}
-                className={`w-full rounded-xl border-2 px-4 py-4 text-left transition ${
-                  serviceType === s.id
-                    ? 'border-[#FBCF03] bg-[#FBCF03]/15'
-                    : 'border-neutral-200 bg-white hover:border-neutral-300'
-                }`}
-              >
-                <span className="font-semibold text-black">
-                  {locale === 'en' ? s.labelEn : s.labelFr}
-                </span>
-              </button>
-            ))}
+    <div className="min-h-screen bg-[#FCFCFA]">
+      <header className="fixed inset-x-0 top-0 z-50 border-b border-black/15 bg-[#FBCF03] shadow-[0_8px_24px_rgba(0,0,0,0.08)]">
+        <div className="relative mx-auto flex max-w-3xl items-center justify-center px-4 py-2.5 sm:py-3.5">
+          <Link href="/" className="absolute left-4 top-1/2 -translate-y-1/2 sm:left-6">
+            <span className="sr-only">MyTable</span>
+          </Link>
+          <img
+            src="/logo-banner.jpeg"
+            alt="MyTable"
+            className="h-10 w-auto object-contain sm:h-12"
+          />
+          <div className="absolute right-4 top-1/2 -translate-y-1/2 sm:right-6">
+            <LanguageSwitcher />
           </div>
-        )}
+        </div>
+      </header>
 
-        {page === 2 && serviceType && (
-          <div className="space-y-4">
-            <div>
-              <label className="mb-1 block text-sm font-medium">
-                {locale === 'en' ? 'Max budget' : 'Budget maximum'} (
-                {SERVICES.find((s) => s.id === serviceType)?.unitFr}) *
-              </label>
-              <Input
-                type="number"
-                min={minBudget}
-                value={budget}
-                onChange={(e) => setBudget(e.target.value)}
-                placeholder={`≥ ${minBudget}`}
-              />
-            </div>
-            <div>
-              <label className="mb-1 block text-sm font-medium">
-                {locale === 'en' ? 'Guests' : 'Convives'} *
-              </label>
-              <Input
-                type="number"
-                min={1}
-                value={guestsCount}
-                onChange={(e) => setGuestsCount(e.target.value)}
-              />
-            </div>
-            {serviceType !== 'mise_en_demeure' && (
-              <div>
-                <label className="mb-1 block text-sm font-medium">Date *</label>
-                <Input
-                  type="date"
-                  min={getMinBookingDate()}
-                  value={bookingDate}
-                  onChange={(e) => setBookingDate(e.target.value)}
-                />
-              </div>
-            )}
-            {serviceType === 'repas_domicile' && (
-              <div className="flex gap-2">
-                {(['dejeuner', 'diner'] as const).map((m) => (
-                  <button
-                    key={m}
-                    type="button"
-                    onClick={() => setMealTime(m)}
-                    className={`flex-1 rounded-lg border px-3 py-2 text-sm font-medium ${
-                      mealTime === m ? 'border-[#FBCF03] bg-[#FBCF03]/20' : 'border-neutral-200'
-                    }`}
-                  >
-                    {m === 'dejeuner'
-                      ? locale === 'en'
-                        ? 'Lunch'
-                        : 'Déjeuner'
-                      : locale === 'en'
-                        ? 'Dinner'
-                        : 'Dîner'}
-                  </button>
-                ))}
-              </div>
-            )}
-            <EventAddressAutocomplete
-              label={`${locale === 'en' ? 'Event address' : 'Adresse de l’événement'} *`}
-              placeholder={locale === 'en' ? 'City or street' : 'Ville ou adresse'}
-              value={eventAddress}
-              locale={locale}
-              onChange={(v) => {
-                setEventAddress(v)
-                setCity('')
-                setPostalCode('')
-                setFullAddress('')
-                setEventLatitude(null)
-                setEventLongitude(null)
-              }}
-              onPick={(payload) => {
-                setEventAddress(payload.fullAddress)
-                setFullAddress(payload.fullAddress)
-                setCity(payload.city)
-                setPostalCode(payload.postalCode)
-                setEventLatitude(payload.latitude)
-                setEventLongitude(payload.longitude)
-              }}
-            />
-            <div>
-              <label className="mb-1 block text-sm font-medium">
-                {locale === 'en' ? 'Note' : 'Note'}
-              </label>
-              <Textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={3} />
-            </div>
+      <main className="mx-auto max-w-3xl px-4 pb-16 pt-[5.5rem] sm:px-6 sm:pt-28">
+        <div className="mb-8 overflow-hidden rounded-[28px] border border-black/5 bg-white shadow-[0_18px_50px_rgba(26,35,50,0.08)]">
+          <div className="relative overflow-hidden bg-gradient-to-br from-[#FFF8D6] via-white to-[#F7F7F4] px-6 pb-7 pt-7 sm:px-10 sm:pb-9 sm:pt-9">
+            <div className="pointer-events-none absolute -right-16 -top-20 h-56 w-56 rounded-full bg-[#FBCF03]/35 blur-3xl" />
+            <div className="pointer-events-none absolute -bottom-24 left-10 h-40 w-40 rounded-full bg-[#FBCF03]/20 blur-3xl" />
+            <p className="relative text-[11px] font-semibold uppercase tracking-[0.16em] text-neutral-500">
+              {eyebrow}
+            </p>
+            <h1 className="relative mt-2 text-3xl font-semibold tracking-tight text-neutral-950 sm:text-4xl">
+              {title}
+            </h1>
+            <p className="relative mt-3 max-w-xl text-[15px] leading-relaxed text-neutral-600 sm:text-base">
+              {subtitle}
+            </p>
           </div>
-        )}
 
-        {page === 3 && (
-          <div className="space-y-4">
-            {!userId && (
+          <div className="border-t border-neutral-100 px-6 py-5 sm:px-10">
+            <ol className="flex items-center gap-2 sm:gap-3">
+              {steps.map((step, index) => {
+                const active = (page === 1 && step.id === 1) || (page === 2 && step.id === 2)
+                const complete = step.done || (step.id === 1 && page === 2)
+                return (
+                  <li key={step.id} className="flex min-w-0 flex-1 items-center gap-2 sm:gap-3">
+                    <div
+                      className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-bold transition ${
+                        complete
+                          ? 'bg-[#FBCF03] text-neutral-900'
+                          : active
+                            ? 'border-2 border-[#FBCF03] bg-white text-neutral-900'
+                            : 'border border-neutral-200 bg-neutral-50 text-neutral-400'
+                      }`}
+                    >
+                      {complete ? (
+                        <svg className="h-3.5 w-3.5" viewBox="0 0 20 20" fill="currentColor" aria-hidden>
+                          <path
+                            fillRule="evenodd"
+                            d="M16.707 5.293a1 1 0 010 1.414l-7.25 7.25a1 1 0 01-1.414 0l-3.25-3.25a1 1 0 011.414-1.414L8.5 11.586l6.543-6.543a1 1 0 011.414 0z"
+                            clipRule="evenodd"
+                          />
+                        </svg>
+                      ) : (
+                        index + 1
+                      )}
+                    </div>
+                    <span
+                      className={`truncate text-xs font-semibold sm:text-sm ${
+                        active || complete ? 'text-neutral-900' : 'text-neutral-400'
+                      }`}
+                    >
+                      {step.label}
+                    </span>
+                    {index < steps.length - 1 && (
+                      <div className="ml-auto hidden h-px flex-1 bg-neutral-200 sm:block" />
+                    )}
+                  </li>
+                )
+              })}
+            </ol>
+          </div>
+
+          <div className="space-y-5 border-t border-neutral-100 px-6 py-7 sm:px-10 sm:py-8">
+            {page === 1 && (
               <>
-                <div className="flex gap-2 text-sm">
-                  <button
-                    type="button"
-                    className={mode === 'signup' ? 'font-bold underline' : ''}
-                    onClick={() => setMode('signup')}
-                  >
-                    {locale === 'en' ? 'Create account' : 'Créer un compte'}
-                  </button>
-                  <span>·</span>
-                  <button
-                    type="button"
-                    className={mode === 'signin' ? 'font-bold underline' : ''}
-                    onClick={() => setMode('signin')}
-                  >
-                    {locale === 'en' ? 'Sign in' : 'Connexion'}
-                  </button>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-2 block text-sm font-medium text-neutral-800">
+                      {isEn ? 'Max budget' : 'Budget maximum'} ({budgetUnit}) *
+                    </label>
+                    <Input
+                      type="number"
+                      min={minBudget}
+                      value={budget}
+                      onChange={(e) => setBudget(e.target.value)}
+                      placeholder={`≥ ${minBudget}`}
+                      className="rounded-xl border-neutral-200 bg-[#FCFCFA] py-3.5"
+                    />
+                    <p className="mt-1.5 text-xs text-neutral-500">
+                      {isEn ? `Minimum ${minBudget} €` : `Minimum ${minBudget} €`}
+                    </p>
+                  </div>
+                  <div>
+                    <label className="mb-2 block text-sm font-medium text-neutral-800">
+                      {isEn ? 'Guests' : 'Convives'} *
+                    </label>
+                    <Input
+                      type="number"
+                      min={1}
+                      value={guestsCount}
+                      onChange={(e) => setGuestsCount(e.target.value)}
+                      className="rounded-xl border-neutral-200 bg-[#FCFCFA] py-3.5"
+                    />
+                  </div>
                 </div>
-                {mode === 'signup' && (
+
+                {serviceType !== 'mise_en_demeure' && (
+                  <div className={`grid gap-4 ${serviceType === 'repas_domicile' ? 'sm:grid-cols-2' : ''}`}>
+                    <div>
+                      <label className="mb-2 block text-sm font-medium text-neutral-800">
+                        {isEn ? 'Date' : 'Date'} *
+                      </label>
+                      <Input
+                        type="date"
+                        min={getMinBookingDate()}
+                        value={bookingDate}
+                        onChange={(e) => setBookingDate(e.target.value)}
+                        className="rounded-xl border-neutral-200 bg-[#FCFCFA] py-3.5"
+                      />
+                    </div>
+                    {serviceType === 'repas_domicile' && (
+                      <div>
+                        <p className="mb-2 text-sm font-medium text-neutral-800">
+                          {isEn ? 'Meal time' : 'Moment du repas'} *
+                        </p>
+                        <div className="grid h-[50px] grid-cols-2 gap-0.5 rounded-xl border-2 border-neutral-200 bg-neutral-50 p-0.5">
+                          {([
+                            { value: 'dejeuner' as const, label: isEn ? 'Lunch' : 'Déjeuner' },
+                            { value: 'diner' as const, label: isEn ? 'Dinner' : 'Dîner' },
+                          ]).map((option) => (
+                            <button
+                              key={option.value}
+                              type="button"
+                              onClick={() => setMealTime(option.value)}
+                              className={`rounded-[10px] text-sm font-semibold transition ${
+                                mealTime === option.value
+                                  ? 'bg-[#FBCF03] text-neutral-900 shadow-sm'
+                                  : 'text-neutral-600 hover:bg-white'
+                              }`}
+                              aria-pressed={mealTime === option.value}
+                            >
+                              {option.label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                <EventAddressAutocomplete
+                  label={`${isEn ? 'Event address' : 'Adresse de l’événement'} *`}
+                  placeholder={isEn ? 'City or street' : 'Ville ou adresse'}
+                  value={eventAddress}
+                  locale={locale}
+                  inputClassName="rounded-xl border-neutral-200 bg-[#FCFCFA] py-3.5"
+                  onChange={(v) => {
+                    setEventAddress(v)
+                    setCity('')
+                    setPostalCode('')
+                    setFullAddress('')
+                    setEventLatitude(null)
+                    setEventLongitude(null)
+                  }}
+                  onPick={(payload) => {
+                    setEventAddress(payload.fullAddress)
+                    setFullAddress(payload.fullAddress)
+                    setCity(payload.city)
+                    setPostalCode(payload.postalCode)
+                    setEventLatitude(payload.latitude)
+                    setEventLongitude(payload.longitude)
+                  }}
+                />
+
+                <div>
+                  <label className="mb-2 block text-sm font-medium text-neutral-800">
+                    {isEn ? 'Note for matching' : 'Note pour le matching'}
+                  </label>
+                  <Textarea
+                    value={notes}
+                    onChange={(e) => setNotes(e.target.value)}
+                    rows={3}
+                    placeholder={
+                      isEn
+                        ? 'Allergies, occasion, preferred style…'
+                        : 'Allergies, occasion, style souhaité…'
+                    }
+                    className="rounded-xl border-neutral-200 bg-[#FCFCFA]"
+                  />
+                </div>
+              </>
+            )}
+
+            {page === 2 && (
+              <>
+                <div className="rounded-2xl border border-[#FBCF03]/40 bg-[#FFF8D6]/50 px-4 py-4 sm:px-5">
+                  <p className="text-sm font-semibold text-neutral-900">{title}</p>
+                  <p className="mt-1 text-sm text-neutral-600">
+                    {budget} € · {guestsCount} {isEn ? 'guests' : 'convives'}
+                    {city ? ` · ${city}` : ''}
+                  </p>
+                  <p className="mt-2 text-xs text-neutral-500">
+                    {isEn
+                      ? 'No chef name yet — we contact matching chefs for you.'
+                      : 'Pas de chef nommé — nous contactons les profils adaptés.'}
+                  </p>
+                </div>
+
+                {!userId && (
                   <>
-                    <Input
-                      placeholder={locale === 'en' ? 'Full name' : 'Nom complet'}
-                      value={fullName}
-                      onChange={(e) => setFullName(e.target.value)}
-                    />
-                    <Input
-                      placeholder={locale === 'en' ? 'Phone' : 'Téléphone'}
-                      value={phone}
-                      onChange={(e) => setPhone(e.target.value)}
-                    />
+                    <div className="inline-flex rounded-full border border-neutral-200 bg-neutral-50 p-1">
+                      <button
+                        type="button"
+                        onClick={() => setMode('signup')}
+                        className={`rounded-full px-4 py-2 text-sm font-semibold transition ${
+                          mode === 'signup' ? 'bg-[#FBCF03] text-neutral-900' : 'text-neutral-600'
+                        }`}
+                      >
+                        {isEn ? 'Create account' : 'Créer un compte'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setMode('signin')}
+                        className={`rounded-full px-4 py-2 text-sm font-semibold transition ${
+                          mode === 'signin' ? 'bg-[#FBCF03] text-neutral-900' : 'text-neutral-600'
+                        }`}
+                      >
+                        {isEn ? 'Sign in' : 'Connexion'}
+                      </button>
+                    </div>
+
+                    {mode === 'signup' && (
+                      <div className="grid gap-4 sm:grid-cols-2">
+                        <Input
+                          label={isEn ? 'Full name' : 'Nom complet'}
+                          value={fullName}
+                          onChange={(e) => setFullName(e.target.value)}
+                          className="rounded-xl border-neutral-200 bg-[#FCFCFA] py-3.5"
+                        />
+                        <Input
+                          label={isEn ? 'Phone' : 'Téléphone'}
+                          value={phone}
+                          onChange={(e) => setPhone(e.target.value)}
+                          className="rounded-xl border-neutral-200 bg-[#FCFCFA] py-3.5"
+                        />
+                      </div>
+                    )}
+                    {mode === 'signin' && (
+                      <Input
+                        label={isEn ? 'Phone (for booking)' : 'Téléphone (réservation)'}
+                        value={phone}
+                        onChange={(e) => setPhone(e.target.value)}
+                        className="rounded-xl border-neutral-200 bg-[#FCFCFA] py-3.5"
+                      />
+                    )}
+                    <div className="grid gap-4 sm:grid-cols-2">
+                      <Input
+                        type="email"
+                        label="Email"
+                        value={email}
+                        onChange={(e) => setEmail(e.target.value)}
+                        className="rounded-xl border-neutral-200 bg-[#FCFCFA] py-3.5"
+                      />
+                      <Input
+                        type="password"
+                        label={isEn ? 'Password' : 'Mot de passe'}
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                        className="rounded-xl border-neutral-200 bg-[#FCFCFA] py-3.5"
+                      />
+                    </div>
                   </>
                 )}
-                {mode === 'signin' && (
-                  <Input
-                    placeholder={locale === 'en' ? 'Phone (for booking)' : 'Téléphone (réservation)'}
-                    value={phone}
-                    onChange={(e) => setPhone(e.target.value)}
-                  />
+
+                {userId && (
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <div className="sm:col-span-2 rounded-xl border border-neutral-200 bg-neutral-50 px-4 py-3 text-sm text-neutral-600">
+                      {isEn ? 'Signed in as' : 'Connecté :'}{' '}
+                      <span className="font-semibold text-neutral-900">{email}</span>
+                    </div>
+                    <Input
+                      label={isEn ? 'Full name' : 'Nom complet'}
+                      value={fullName}
+                      onChange={(e) => setFullName(e.target.value)}
+                      className="rounded-xl border-neutral-200 bg-[#FCFCFA] py-3.5"
+                    />
+                    <Input
+                      label={isEn ? 'Phone' : 'Téléphone'}
+                      value={phone}
+                      onChange={(e) => setPhone(e.target.value)}
+                      className="rounded-xl border-neutral-200 bg-[#FCFCFA] py-3.5"
+                    />
+                  </div>
                 )}
-                <Input
-                  type="email"
-                  placeholder="Email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                />
-                <Input
-                  type="password"
-                  placeholder={locale === 'en' ? 'Password' : 'Mot de passe'}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                />
               </>
             )}
-            {userId && (
-              <>
-                <p className="text-sm text-neutral-600">
-                  {locale === 'en' ? 'Signed in as' : 'Connecté :'} {email}
-                </p>
-                <Input
-                  placeholder={locale === 'en' ? 'Full name' : 'Nom complet'}
-                  value={fullName}
-                  onChange={(e) => setFullName(e.target.value)}
-                />
-                <Input
-                  placeholder={locale === 'en' ? 'Phone' : 'Téléphone'}
-                  value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
-                />
-              </>
+
+            {error && (
+              <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+                {error}
+              </div>
             )}
-            <div className="rounded-xl border border-neutral-200 bg-neutral-50 p-4 text-sm">
-              <p className="font-semibold">
-                {SERVICES.find((s) => s.id === serviceType)?.[locale === 'en' ? 'labelEn' : 'labelFr']}
-              </p>
-              <p>
-                {budget} € · {guestsCount} {locale === 'en' ? 'guests' : 'convives'} · {city}
-              </p>
-              <p className="mt-2 text-xs text-neutral-500">
-                {locale === 'en'
-                  ? 'No chef name yet — we contact matching chefs for you.'
-                  : 'Pas de chef nommé — nous contactons les profils adaptés.'}
-              </p>
+
+            <div className="flex flex-col-reverse gap-3 pt-2 sm:flex-row sm:items-center">
+              {page > 1 ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setError('')
+                    setPage(1)
+                  }}
+                  className="text-sm font-semibold text-neutral-600 transition hover:text-neutral-900 sm:px-2"
+                >
+                  {isEn ? 'Back' : 'Retour'}
+                </button>
+              ) : (
+                <Link
+                  href="/book/global"
+                  className="text-sm font-semibold text-neutral-600 transition hover:text-neutral-900 sm:px-2"
+                >
+                  {isEn ? 'Other services' : 'Autres services'}
+                </Link>
+              )}
+              {page < 2 ? (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={goNext}
+                  className="flex-1 rounded-full py-3.5 text-[15px] shadow-[0_8px_20px_rgba(251,207,3,0.35)]"
+                >
+                  {isEn ? 'Continue' : 'Continuer'}
+                </Button>
+              ) : (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={handleSubmit}
+                  disabled={submitting}
+                  className="flex-1 rounded-full py-3.5 text-[15px] shadow-[0_8px_20px_rgba(251,207,3,0.35)]"
+                >
+                  {submitting
+                    ? '…'
+                    : isEn
+                      ? 'Send my request'
+                      : 'Envoyer ma demande'}
+                </Button>
+              )}
             </div>
           </div>
-        )}
-
-        {error && (
-          <div className="rounded-lg border border-red-300 bg-red-50 p-3 text-sm text-red-700">{error}</div>
-        )}
-
-        <div className="flex gap-3 pt-2">
-          {page > 1 && (
-            <Button type="button" variant="secondary" onClick={() => setPage((p) => p - 1)}>
-              {locale === 'en' ? 'Back' : 'Retour'}
-            </Button>
-          )}
-          {page < 3 ? (
-            <Button type="button" onClick={goNext} className="flex-1">
-              {locale === 'en' ? 'Continue' : 'Continuer'}
-            </Button>
-          ) : (
-            <Button type="button" onClick={handleSubmit} disabled={submitting} className="flex-1">
-              {submitting ? '…' : locale === 'en' ? 'Send request' : 'Envoyer la demande'}
-            </Button>
-          )}
         </div>
-      </div>
+      </main>
     </div>
   )
 }

@@ -44,12 +44,13 @@ export async function POST(request: NextRequest) {
 
     const guestsCount = Math.max(1, Math.floor(Number(body.guestsCount) || 1))
     const firstName = String(body.firstName || '').trim()
-    const lastName = String(body.lastName || '').trim()
+    // Nom complet d’un seul mot (ex. « Test ») → lastName optionnel côté UI
+    const lastName = String(body.lastName || '').trim() || '—'
     const phone = String(body.phone || '').trim()
     const city = String(body.city || '').trim()
     const postalCode = String(body.postalCode || '').trim()
 
-    if (!firstName || !lastName || !phone || !city || !postalCode) {
+    if (!firstName || !phone || !city || !postalCode) {
       return NextResponse.json({ error: 'Champs obligatoires manquants' }, { status: 400 })
     }
 
@@ -109,7 +110,7 @@ export async function POST(request: NextRequest) {
         .from('menus')
         .select('chef_id, price')
         .in('chef_id', chefIds)
-      for (const m of menus || []) {
+      for (const m of (menus || []) as any[]) {
         const price = m.price != null ? Number(m.price) : NaN
         if (!Number.isFinite(price)) continue
         const prev = cheapestByChef.get((m as any).chef_id)

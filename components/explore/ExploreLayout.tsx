@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { ArrowLeft } from 'lucide-react'
 import { ChefList } from './ChefList'
+import { ChefMapPopup } from './ChefMapPopup'
 import { ChefProfilePanel } from './ChefProfilePanel'
 import { ExploreMap } from './ExploreMap'
 import { LocationSearchBar } from './LocationSearchBar'
@@ -168,8 +169,9 @@ export function ExploreLayout({
 
   const handleCloseProfile = useCallback(() => {
     setProfileChefId(null)
-    setPinnedChefId(null)
-  }, [])
+    // Sur mobile on garde le pin pour revenir à la card compacte au-dessus de la map
+    if (!isMobile) setPinnedChefId(null)
+  }, [isMobile])
 
   const sortedChefs = useMemo(() => {
     return [...chefs].sort((a, b) => a.name.localeCompare(b.name, locale))
@@ -303,11 +305,18 @@ export function ExploreLayout({
 
   const handleChefBubbleClick = useCallback(
     (chefId: string) => {
+      // Mobile : card flottante compacte (gap sous la card). Desktop : fiche profil.
+      if (isMobile) {
+        setPinnedChefId(chefId)
+        setHoveredChefId(null)
+        setProfileChefId(null)
+        return
+      }
       const chef = chefs.find((item) => item.id === chefId)
       if (!chef) return
       openChefProfile(chef)
     },
-    [chefs, openChefProfile]
+    [isMobile, chefs, openChefProfile]
   )
 
   const handleSelectionClear = useCallback(() => {
@@ -626,6 +635,18 @@ export function ExploreLayout({
                 </div>
               </aside>
             )}
+            {useBottomCardOnMobile && pinnedChefId && !profileChef && (() => {
+              const chef = mapDataChefs.find((c) => c.id === pinnedChefId)
+              if (!chef) return null
+              return (
+                <ChefMapPopup
+                  chef={chef}
+                  onRequestClose={() => setPinnedChefId(null)}
+                  onViewProfile={handleViewProfile}
+                  bottomSheet
+                />
+              )
+            })()}
             {profileChef && (
               <ChefProfilePanel
                 chef={profileChef}

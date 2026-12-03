@@ -113,5 +113,5 @@ export function normalizeExtraLines(raw: unknown): BookingExtraLine[] {
       if (!Number.isFinite(quantity) || quantity < 1) return null
       return { name, price, quantity }
     })
-    .filter((line): line is BookingExtraLine => line !== null)
+    .filter((line): line is NonNullable<typeof line> => line !== null)
 }

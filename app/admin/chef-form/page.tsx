@@ -1,5 +1,6 @@
 'use client'
 
+import { closeAdminEmbed, isAdminEmbedded } from '@/lib/admin/embed'
 import { useState, useEffect, useRef } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
@@ -84,6 +85,11 @@ type AdminSection = 'informations' | 'localisation' | 'menus' | 'photos'
 
 export default function ChefFormPage() {
   const router = useRouter()
+  // Dans le panneau latéral de l'admin (iframe), on prévient l'admin au lieu de naviguer.
+  const leaveForm = () => {
+    if (isAdminEmbedded()) closeAdminEmbed()
+    else router.push('/admin?section=chefs')
+  }
   const searchParams = useSearchParams()
   const chefId = searchParams.get('id')
   const isEditing = !!chefId
@@ -479,7 +485,7 @@ export default function ChefFormPage() {
     } catch (error) {
       console.error('Error fetching chef:', error)
       showToast('Erreur lors du chargement du chef', 'error')
-      router.push('/admin?section=chefs')
+      leaveForm()
     } finally {
       setIsPageLoading(false)
     }
@@ -1054,7 +1060,7 @@ export default function ChefFormPage() {
         <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-4 sm:px-6 lg:px-8">
           <div className="flex items-center gap-3">
             <button
-              onClick={() => router.push('/admin?section=chefs')}
+              onClick={() => leaveForm()}
               className="inline-flex h-10 w-10 items-center justify-center rounded-[10px] border border-[#EAEAEA] bg-white text-[#111111] transition hover:bg-gray-50"
               aria-label="Retour"
             >
@@ -1266,7 +1272,7 @@ export default function ChefFormPage() {
                 </div>
 
                 <div className="mt-6 flex flex-col gap-3 sm:flex-row">
-                  <button type="button" onClick={() => router.push('/admin?section=chefs')} className="inline-flex h-11 items-center justify-center rounded-[10px] border border-[#EAEAEA] bg-white px-5 text-sm font-medium text-[#111111] hover:bg-gray-50">
+                  <button type="button" onClick={() => leaveForm()} className="inline-flex h-11 items-center justify-center rounded-[10px] border border-[#EAEAEA] bg-white px-5 text-sm font-medium text-[#111111] hover:bg-gray-50">
                     Annuler
                   </button>
                   <button
@@ -1493,7 +1499,7 @@ export default function ChefFormPage() {
                 </div>
 
                 <div className="mt-6 flex flex-col gap-3 sm:flex-row">
-                  <button type="button" onClick={() => router.push('/admin?section=chefs')} className="inline-flex h-11 items-center justify-center rounded-[10px] border border-[#EAEAEA] bg-white px-5 text-sm font-medium text-[#111111] hover:bg-gray-50">
+                  <button type="button" onClick={() => leaveForm()} className="inline-flex h-11 items-center justify-center rounded-[10px] border border-[#EAEAEA] bg-white px-5 text-sm font-medium text-[#111111] hover:bg-gray-50">
                     Annuler
                   </button>
                   <button
@@ -1623,7 +1629,7 @@ export default function ChefFormPage() {
                 </div>
 
                 <div className="mt-6 flex flex-col gap-3 sm:flex-row">
-                  <button type="button" onClick={() => router.push('/admin?section=chefs')} className="inline-flex h-11 items-center justify-center rounded-[10px] border border-[#EAEAEA] bg-white px-5 text-sm font-medium text-[#111111] hover:bg-gray-50">
+                  <button type="button" onClick={() => leaveForm()} className="inline-flex h-11 items-center justify-center rounded-[10px] border border-[#EAEAEA] bg-white px-5 text-sm font-medium text-[#111111] hover:bg-gray-50">
                     Annuler
                   </button>
                   <button
@@ -1760,7 +1766,7 @@ export default function ChefFormPage() {
                 </div>
 
                 <div className="mt-6 flex flex-col gap-3 sm:flex-row">
-                  <button type="button" onClick={() => router.push('/admin?section=chefs')} className="inline-flex h-11 items-center justify-center rounded-[10px] border border-[#EAEAEA] bg-white px-5 text-sm font-medium text-[#111111] hover:bg-gray-50">
+                  <button type="button" onClick={() => leaveForm()} className="inline-flex h-11 items-center justify-center rounded-[10px] border border-[#EAEAEA] bg-white px-5 text-sm font-medium text-[#111111] hover:bg-gray-50">
                     Annuler
                   </button>
                   <button

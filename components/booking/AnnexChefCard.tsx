@@ -8,6 +8,7 @@ export type AnnexChefCardData = {
   name: string
   profile_picture: string | null
   dish_photos: string[]
+  cuisine_style?: string | null
   min_guests: number | null
 }
 
@@ -16,7 +17,6 @@ type AnnexChefCardProps = {
   selected: boolean
   disabled: boolean
   onToggle: (selected: boolean) => void
-  onViewProfile: () => void
 }
 
 function firstName(name: string): string {
@@ -28,115 +28,79 @@ export function AnnexChefCard({
   selected,
   disabled,
   onToggle,
-  onViewProfile,
 }: AnnexChefCardProps) {
   const { t } = useTranslation()
-  const displayName = firstName(chef.name)
-  const dishPhotos = chef.dish_photos.slice(0, 3)
+  const displayName = `Chef ${firstName(chef.name)}`
+  const heroUrl = chef.dish_photos[0] || chef.profile_picture
+  const hero =
+    getOptimizedSupabaseImageUrl(heroUrl, 640, 75, true) ?? heroUrl
   const portrait =
     getOptimizedSupabaseImageUrl(chef.profile_picture, 160, 75, true) ??
     chef.profile_picture
+  const cuisine = (chef.cuisine_style || '').trim()
 
   return (
-    <div
+    <button
+      type="button"
       role="checkbox"
       aria-checked={selected}
       aria-disabled={disabled && !selected}
-      tabIndex={disabled && !selected ? -1 : 0}
+      disabled={disabled && !selected}
       onClick={() => {
         if (disabled && !selected) return
         onToggle(!selected)
       }}
-      onKeyDown={(e) => {
-        if (e.key === ' ' || e.key === 'Enter') {
-          e.preventDefault()
-          if (disabled && !selected) return
-          onToggle(!selected)
-        }
-      }}
-      className={`rounded-2xl border bg-white p-3 sm:p-3.5 transition-all outline-none focus-visible:ring-2 focus-visible:ring-[#FBCF03]/50 focus-visible:ring-offset-2 ${
+      className={`group relative aspect-[3/4] w-full overflow-hidden rounded-[22px] text-left transition-all duration-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FBCF03] ${
         selected
-          ? 'border-[#FBCF03] shadow-[0_0_0_2px_#FBCF03,0_6px_16px_rgba(251,207,3,0.18)]'
+          ? 'ring-[3px] ring-[#FBCF03] shadow-[0_10px_28px_rgba(251,207,3,0.28)]'
           : disabled
-          ? 'border-neutral-200 opacity-50 cursor-not-allowed'
-          : 'border-neutral-200 hover:border-[#FBCF03]/50 cursor-pointer'
+            ? 'opacity-45 cursor-not-allowed'
+            : 'hover:-translate-y-0.5 hover:shadow-[0_12px_28px_rgba(0,0,0,0.14)]'
       }`}
     >
-      <div className="flex gap-3">
-        <div className="h-16 w-16 shrink-0 overflow-hidden rounded-xl bg-neutral-100">
-          {portrait ? (
-            <img
-              src={portrait}
-              alt=""
-              className="h-full w-full object-cover"
-              loading="lazy"
-            />
-          ) : (
-            <div className="flex h-full w-full items-center justify-center text-sm font-semibold text-neutral-500">
-              {displayName.slice(0, 1).toUpperCase()}
-            </div>
-          )}
-        </div>
-        <div className="min-w-0 flex-1">
-          <p className="truncate text-[15px] font-semibold text-neutral-900">
-            Chef {displayName}
-          </p>
-          {typeof chef.min_guests === 'number' && chef.min_guests > 0 && (
-            <p className="mt-0.5 text-xs text-neutral-500">
-              {t('booking.annexFromGuests', { count: chef.min_guests })}
-            </p>
-          )}
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation()
-              onViewProfile()
-            }}
-            className="mt-1.5 text-xs font-semibold text-neutral-800 underline underline-offset-2 hover:text-black"
-          >
-            {t('explore.viewProfile')}
-          </button>
-        </div>
-        <div
-          className={`mt-1 h-5 w-5 shrink-0 rounded-md border ${
-            selected
-              ? 'border-[#FBCF03] bg-[#FBCF03]'
-              : 'border-neutral-300 bg-white'
-          }`}
-          aria-hidden
-        >
-          {selected && (
-            <svg className="h-full w-full text-black" viewBox="0 0 20 20" fill="currentColor">
-              <path
-                fillRule="evenodd"
-                d="M16.707 5.293a1 1 0 010 1.414l-7.25 7.25a1 1 0 01-1.414 0l-3.25-3.25a1 1 0 011.414-1.414L8.5 11.586l6.543-6.543a1 1 0 011.414 0z"
-                clipRule="evenodd"
-              />
-            </svg>
-          )}
-        </div>
+      {hero ? (
+        <img
+          src={hero}
+          alt=""
+          className="absolute inset-0 h-full w-full object-cover transition duration-300 group-hover:scale-[1.03]"
+          loading="lazy"
+        />
+      ) : (
+        <div className="absolute inset-0 bg-neutral-200" />
+      )}
+
+      <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/75 via-black/20 to-black/10" />
+
+      <div className="absolute left-3 top-3 h-11 w-11 overflow-hidden rounded-full border-2 border-white bg-white/90 shadow-[0_4px_12px_rgba(0,0,0,0.25)]">
+        {portrait ? (
+          <img src={portrait} alt="" className="h-full w-full object-cover" loading="lazy" />
+        ) : (
+          <div className="flex h-full w-full items-center justify-center text-sm font-semibold text-neutral-600">
+            {displayName.slice(5, 6).toUpperCase() || '?'}
+          </div>
+        )}
       </div>
 
-      {dishPhotos.length > 0 && (
-        <div className="mt-3 grid grid-cols-3 gap-1.5">
-          {dishPhotos.map((url, index) => {
-            const src = getOptimizedSupabaseImageUrl(url, 240, 70, true) ?? url
-            return (
-              <div
-                key={`${chef.id}-dish-${index}`}
-                className="relative aspect-[4/3] overflow-hidden rounded-lg bg-neutral-100"
-              >
-                <img
-                  src={src}
-                  alt=""
-                  className="absolute inset-0 h-full w-full object-cover"
-                  loading="lazy"
-                />
-              </div>
-            )
-          })}
+      {selected && (
+        <div className="absolute right-3 top-3 flex h-7 w-7 items-center justify-center rounded-full bg-[#FBCF03] text-neutral-900 shadow-md">
+          <svg className="h-4 w-4" viewBox="0 0 20 20" fill="currentColor" aria-hidden>
+            <path
+              fillRule="evenodd"
+              d="M16.707 5.293a1 1 0 010 1.414l-7.25 7.25a1 1 0 01-1.414 0l-3.25-3.25a1 1 0 011.414-1.414L8.5 11.586l6.543-6.543a1 1 0 011.414 0z"
+              clipRule="evenodd"
+            />
+          </svg>
         </div>
       )}
-    </div>
+
+      <div className="absolute inset-x-0 bottom-0 px-3.5 pb-3.5 pt-10">
+        <p className="truncate text-[15px] font-semibold leading-tight text-white drop-shadow-sm sm:text-[16px]">
+          {displayName}
+        </p>
+        <p className="mt-1 truncate text-[12px] font-medium text-[#FBCF03] sm:text-[13px]">
+          {cuisine || t('booking.annexCuisineFallback')}
+        </p>
+      </div>
+    </button>
   )
 }

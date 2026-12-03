@@ -1,8 +1,22 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useCallback, useEffect, useState } from 'react'
+import Image from 'next/image'
 import { useRouter } from 'next/navigation'
+import { Loader2 } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
+import {
+  adminKeys,
+  fetchChefs,
+  fetchConversationsPage,
+  fetchEmails,
+  fetchExhausted,
+  fetchOverview,
+} from '@/lib/admin/data'
+import { clearAdminCache, invalidateQuery, prefetchQuery, refreshActiveQueries } from '@/lib/admin/cache'
+import AdminShell, { type AdminSection } from '@/components/admin/AdminShell'
+import { Button, ToastProvider } from '@/components/admin/ui'
+import AdminOverview from '@/components/admin/AdminOverview'
 import AdminMessaging from '@/components/admin/AdminMessaging'
 import AdminChefs from '@/components/admin/AdminChefs'
 import AdminAnalytics from '@/components/admin/AdminAnalytics'
@@ -11,263 +25,224 @@ import AdminReassign from '@/components/admin/AdminReassign'
 
 const ADMIN_UID = '8d154623-1aba-475c-9a7b-9ab39f3f84d2'
 
+const SECTIONS: AdminSection[] = ['overview', 'conversations', 'chefs', 'reassign', 'emails', 'analytics']
+
+function sectionFromUrl(): AdminSection {
+  const raw = new URLSearchParams(window.location.search).get('section')
+  if (raw === 'messaging') return 'conversations' // ancien nom (liens existants)
+  return SECTIONS.includes(raw as AdminSection) ? (raw as AdminSection) : 'overview'
+}
+
+function LoginScreen({
+  onSubmit,
+  error,
+  loading,
+}: {
+  onSubmit: (email: string, password: string) => void
+  error: string
+  loading: boolean
+}) {
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+
+  return (
+    <div className="flex min-h-screen items-center justify-center bg-[#F6F8FA] px-4">
+      <div className="w-full max-w-sm">
+        <div className="mb-6 flex flex-col items-center text-center">
+          <Image src="/logo-cercle.png" alt="MyTable" width={48} height={48} className="mb-4 h-12 w-12 rounded-full" priority />
+          <h1 className="text-xl font-semibold tracking-tight text-[#0A2540]">Administration MyTable</h1>
+          <p className="mt-1 text-sm text-[#697386]">Connectez-vous pour continuer</p>
+        </div>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault()
+            onSubmit(email, password)
+          }}
+          className="space-y-4 rounded-xl border border-[#E3E8EE] bg-white p-6 shadow-[0_1px_2px_rgba(16,24,40,0.04)]"
+        >
+          <label className="block text-sm font-medium text-[#0A2540]">
+            E-mail
+            <input
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              required
+              autoComplete="email"
+              placeholder="vous@mytable.fr"
+              className="mt-1.5 h-10 w-full rounded-lg border border-[#D5DBE1] px-3 text-sm outline-none transition focus:border-[#FBCF03] focus:ring-2 focus:ring-[#FBCF03]/30"
+            />
+          </label>
+          <label className="block text-sm font-medium text-[#0A2540]">
+            Mot de passe
+            <input
+              type="password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              required
+              autoComplete="current-password"
+              placeholder="••••••••"
+              className="mt-1.5 h-10 w-full rounded-lg border border-[#D5DBE1] px-3 text-sm outline-none transition focus:border-[#FBCF03] focus:ring-2 focus:ring-[#FBCF03]/30"
+            />
+          </label>
+          {error && (
+            <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>
+          )}
+          <Button type="submit" variant="primary" loading={loading} className="h-10 w-full">
+            Se connecter
+          </Button>
+        </form>
+      </div>
+    </div>
+  )
+}
+
 export default function AdminPage() {
   const router = useRouter()
   const supabase = createClient()
   const [isAuthenticated, setIsAuthenticated] = useState(false)
   const [isChecking, setIsChecking] = useState(true)
-  const [email, setEmail] = useState('')
-  const [password, setPassword] = useState('')
-  const [error, setError] = useState('')
-  const [loading, setLoading] = useState(false)
-  const [activeSection, setActiveSection] = useState<
-    'messaging' | 'chefs' | 'analytics' | 'emails' | 'reassign'
-  >('chefs')
+  const [loginError, setLoginError] = useState('')
+  const [loginLoading, setLoginLoading] = useState(false)
+  const [section, setSection] = useState<AdminSection>('overview')
+  const [visited, setVisited] = useState<Set<AdminSection>>(new Set(['overview']))
+  const [refreshing, setRefreshing] = useState(false)
 
-  useEffect(() => {
-    checkAuth()
-    
-    // Écouter les changements d'authentification
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
-      if (event === 'SIGNED_IN' || event === 'SIGNED_OUT') {
-        checkAuth()
-      }
-    })
-
-    return () => {
-      subscription.unsubscribe()
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+  const goTo = useCallback((next: AdminSection) => {
+    setSection(next)
+    setVisited((prev) => (prev.has(next) ? prev : new Set(prev).add(next)))
+    window.history.replaceState(null, '', next === 'overview' ? '/admin' : `/admin?section=${next}`)
+    window.scrollTo({ top: 0 })
   }, [])
 
-  const checkAuth = async () => {
+  const verifyAuth = useCallback(async () => {
     try {
-      setIsChecking(true)
-      const { data: { user }, error: userError } = await supabase.auth.getUser()
-      
-      if (userError) throw userError
-      
-      if (user && user.id === ADMIN_UID) {
+      // Lecture locale de la session = affichage immédiat ; la vraie vérif serveur se fait en arrière-plan
+      // (et chaque route /api/admin/* revérifie l'identité de toute façon).
+      const {
+        data: { session },
+      } = await supabase.auth.getSession()
+      if (session?.user?.id === ADMIN_UID) {
         setIsAuthenticated(true)
-      } else {
-        setIsAuthenticated(false)
-        // Si l'utilisateur est connecté mais n'est pas l'admin, le déconnecter
-        if (user) {
-          await supabase.auth.signOut()
-        }
+        setIsChecking(false)
+        void supabase.auth.getUser().then(async ({ data }) => {
+          if (data.user?.id !== ADMIN_UID) {
+            await supabase.auth.signOut()
+            clearAdminCache()
+            setIsAuthenticated(false)
+          }
+        })
+        return
       }
-    } catch (error: any) {
-      console.error('Error checking auth:', error)
+      if (session?.user) await supabase.auth.signOut()
+      setIsAuthenticated(false)
+    } catch (e) {
+      console.error('Error checking auth:', e)
       setIsAuthenticated(false)
     } finally {
       setIsChecking(false)
     }
-  }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
-  const handleLogin = async (e: React.FormEvent) => {
-    e.preventDefault()
-    setError('')
-    setLoading(true)
+  useEffect(() => {
+    const initial = sectionFromUrl()
+    setSection(initial)
+    setVisited(new Set<AdminSection>(['overview', initial]))
+    // Les données ont pu changer ailleurs (ex. formulaire chef) : on revalide en arrière-plan.
+    invalidateQuery(adminKeys.chefs)
+    invalidateQuery(adminKeys.exhausted)
 
+    void verifyAuth()
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((event) => {
+      if (event === 'SIGNED_OUT') setIsAuthenticated(false)
+    })
+    return () => subscription.unsubscribe()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  // Réchauffe le cache dès que l’admin est connecté : les onglets s’ouvrent instantanément.
+  useEffect(() => {
+    if (!isAuthenticated) return
+    prefetchQuery(adminKeys.overview, fetchOverview)
+    prefetchQuery(adminKeys.exhausted, fetchExhausted)
+    prefetchQuery(adminKeys.chefs, fetchChefs)
+    prefetchQuery(adminKeys.conversations(false, ''), () => fetchConversationsPage(false, '', 0))
+    const idle = setTimeout(() => prefetchQuery(adminKeys.emails, fetchEmails), 1500)
+    return () => clearTimeout(idle)
+  }, [isAuthenticated])
+
+  const handleLogin = async (email: string, password: string) => {
+    setLoginError('')
+    setLoginLoading(true)
     try {
-      const { data, error: signInError } = await supabase.auth.signInWithPassword({
+      const { data, error } = await supabase.auth.signInWithPassword({
         email: email.toLowerCase().trim(),
-        password: password,
+        password,
       })
-
-      if (signInError) throw signInError
-
-      // Vérifier que l'utilisateur connecté est bien l'admin
+      if (error) throw error
       if (data.user?.id !== ADMIN_UID) {
         await supabase.auth.signOut()
         throw new Error('Accès non autorisé')
       }
-
-      // Re-vérifier l'authentification
-      await checkAuth()
-    } catch (error: any) {
-      console.error('Error signing in:', error)
-      setError(error.message || 'Email ou mot de passe incorrect')
+      setIsAuthenticated(true)
+    } catch (e: any) {
+      setLoginError(e.message || 'E-mail ou mot de passe incorrect')
     } finally {
-      setLoading(false)
+      setLoginLoading(false)
     }
   }
 
   const handleLogout = async () => {
     await supabase.auth.signOut()
+    clearAdminCache()
     setIsAuthenticated(false)
-    setEmail('')
-    setPassword('')
     router.push('/admin')
+  }
+
+  const handleRefresh = async () => {
+    setRefreshing(true)
+    await refreshActiveQueries()
+    setRefreshing(false)
   }
 
   if (isChecking) {
     return (
-      <div className="min-h-screen bg-gray-50 flex items-center justify-center px-4">
-        <div className="text-center">
-          <p className="text-gray-600">Vérification de l&apos;authentification...</p>
-        </div>
+      <div className="flex min-h-screen items-center justify-center bg-[#F6F8FA]">
+        <Loader2 className="h-6 w-6 animate-spin text-[#8792A2]" />
       </div>
     )
   }
 
   if (!isAuthenticated) {
-    return (
-      <div className="min-h-screen bg-gray-50 flex items-center justify-center px-4">
-        <div className="max-w-md w-full bg-white rounded-lg shadow-lg p-8">
-          <div className="text-center mb-8">
-            <h1 className="text-2xl font-bold text-black mb-2">Administration</h1>
-            <p className="text-gray-600">Connectez-vous pour accéder au panneau d&apos;administration</p>
-          </div>
-
-          <form onSubmit={handleLogin} className="space-y-4">
-            <div>
-              <label htmlFor="email" className="block text-sm font-medium text-gray-700 mb-1">
-                Email
-              </label>
-              <input
-                id="email"
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#FBCF03] focus:border-transparent"
-                placeholder="votre@email.com"
-                required
-              />
-            </div>
-
-            <div>
-              <label htmlFor="password" className="block text-sm font-medium text-gray-700 mb-1">
-                Mot de passe
-              </label>
-              <input
-                id="password"
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#FBCF03] focus:border-transparent"
-                placeholder="••••••••"
-                required
-              />
-            </div>
-
-            {error && (
-              <div className="bg-red-50 border border-red-200 rounded-lg p-3">
-                <p className="text-sm text-red-600">{error}</p>
-              </div>
-            )}
-
-            <button
-              type="submit"
-              disabled={loading}
-              className="w-full bg-[#FBCF03] text-black font-semibold py-2.5 rounded-lg hover:bg-[#E6BA00] transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              {loading ? 'Connexion...' : 'Se connecter'}
-            </button>
-          </form>
-        </div>
-      </div>
-    )
+    return <LoginScreen onSubmit={handleLogin} error={loginError} loading={loginLoading} />
   }
 
+  // Les sections déjà visitées restent montées (masquées) : revenir sur un onglet est instantané.
+  const pane = (id: AdminSection, node: React.ReactNode) =>
+    visited.has(id) ? (
+      <div key={id} hidden={section !== id}>
+        {node}
+      </div>
+    ) : null
+
   return (
-    <div className="min-h-screen bg-gray-50">
-      {/* Header fixe - Jaune avec logo */}
-      <div className="fixed top-0 left-0 right-0 z-50 bg-[#FBCF03] border-b-2 border-black shadow-lg">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center justify-between h-16 sm:h-20">
-            <div className="flex items-center gap-4">
-              <img 
-                src="/logo-banner.jpeg" 
-                alt="MyTable" 
-                className="h-10 sm:h-12 w-auto object-contain"
-              />
-              <h1 className="text-lg sm:text-xl font-bold text-black hidden sm:block">Administration</h1>
-            </div>
-            <button
-              onClick={handleLogout}
-              className="px-4 py-2 text-sm font-semibold text-black bg-white/90 hover:bg-white border-2 border-black rounded-lg transition-all shadow-sm hover:shadow-md"
-            >
-              Déconnexion
-            </button>
-          </div>
-        </div>
-      </div>
-
-      {/* Navigation fixe sous le header */}
-      <div className="fixed top-16 sm:top-20 left-0 right-0 z-40 bg-white border-b border-gray-200 shadow-sm">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <nav className="flex space-x-8">
-            <button
-              onClick={() => setActiveSection('chefs')}
-              className={`py-4 px-1 border-b-2 font-medium text-sm transition-colors ${
-                activeSection === 'chefs'
-                  ? 'border-[#FBCF03] text-black'
-                  : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
-              }`}
-            >
-              Gestion des chefs
-            </button>
-            <button
-              onClick={() => setActiveSection('messaging')}
-              className={`py-4 px-1 border-b-2 font-medium text-sm transition-colors ${
-                activeSection === 'messaging'
-                  ? 'border-[#FBCF03] text-black'
-                  : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
-              }`}
-            >
-              Messagerie
-            </button>
-            <button
-              onClick={() => setActiveSection('emails')}
-              className={`py-4 px-1 border-b-2 font-medium text-sm transition-colors ${
-                activeSection === 'emails'
-                  ? 'border-[#FBCF03] text-black'
-                  : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
-              }`}
-            >
-              E-mails
-            </button>
-            <button
-              onClick={() => setActiveSection('analytics')}
-              className={`py-4 px-1 border-b-2 font-medium text-sm transition-colors ${
-                activeSection === 'analytics'
-                  ? 'border-[#FBCF03] text-black'
-                  : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
-              }`}
-            >
-              Analytics
-            </button>
-            <button
-              onClick={() => setActiveSection('reassign')}
-              className={`py-4 px-1 border-b-2 font-medium text-sm transition-colors ${
-                activeSection === 'reassign'
-                  ? 'border-[#FBCF03] text-black'
-                  : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
-              }`}
-            >
-              Reprise
-            </button>
-          </nav>
-        </div>
-      </div>
-
-      {/* Content avec padding pour les headers fixes */}
-      <div className="pt-32 sm:pt-40">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        {activeSection === 'messaging' ? (
-          <AdminMessaging />
-        ) : activeSection === 'analytics' ? (
-          <AdminAnalytics />
-        ) : activeSection === 'emails' ? (
-          <AdminEmails />
-        ) : activeSection === 'reassign' ? (
-          <AdminReassign />
-        ) : (
-          <AdminChefs />
-        )}
-        </div>
-      </div>
-    </div>
+    <ToastProvider>
+      <AdminShell
+        section={section}
+        onNavigate={goTo}
+        onSignOut={handleLogout}
+        onRefresh={handleRefresh}
+        refreshing={refreshing}
+      >
+        {pane('overview', <AdminOverview onNavigate={goTo} />)}
+        {pane('conversations', <AdminMessaging />)}
+        {pane('chefs', <AdminChefs />)}
+        {pane('reassign', <AdminReassign />)}
+        {pane('emails', <AdminEmails />)}
+        {pane('analytics', <AdminAnalytics />)}
+      </AdminShell>
+    </ToastProvider>
   )
 }

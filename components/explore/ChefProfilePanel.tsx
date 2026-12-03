@@ -290,11 +290,6 @@ export function ChefProfilePanel({
                       </button>
                     )
                   })}
-                  {images.length > 0 && (
-                    <span className="pointer-events-none absolute bottom-3 right-3 rounded-full bg-white/92 px-3 py-1.5 text-[12px] font-semibold text-[#1A2332]">
-                      {t('explore.profile.photoCount', { count: images.length })}
-                    </span>
-                  )}
                 </div>
 
                 <div className="flex snap-x snap-mandatory gap-1.5 overflow-x-auto sm:hidden">

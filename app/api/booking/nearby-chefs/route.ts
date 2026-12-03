@@ -97,9 +97,11 @@ export async function POST(request: NextRequest) {
           name: row.name,
           profile_picture: row.profile_picture,
           slug: row.slug,
+          cuisine_style: row.cuisine_style,
           // Médias utiles aux cartes candidates uniquement (#31)
           dish_photos: dishPhotos,
           min_guests: row.min_guests,
+          max_guests: row.max_guests,
         }
       })
 

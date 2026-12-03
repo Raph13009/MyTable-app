@@ -9,7 +9,7 @@
     "start": "next start",
     "lint": "next lint",
     "typecheck": "tsc --noEmit",
-"test:unit": "npx --yes tsx --test lib/__tests__/ensureParticipants.test.ts lib/__tests__/bookingAuth.test.ts lib/__tests__/chefInactivityReminder.test.ts lib/__tests__/exploreLocationSearch.test.ts lib/__tests__/geocodeCitySlug.test.ts lib/__tests__/chefProfile.test.ts lib/__tests__/booking-funnel.test.ts && RESEND_API_KEY=re_test_dummy npx --yes tsx --test lib/__tests__/primaryExclusiveWindow.test.ts",
+    "test:unit": "npx --yes tsx --test lib/__tests__/ensureParticipants.test.ts lib/__tests__/bookingAuth.test.ts lib/__tests__/chefInactivityReminder.test.ts lib/__tests__/exploreLocationSearch.test.ts lib/__tests__/geocodeCitySlug.test.ts lib/__tests__/chefProfile.test.ts lib/__tests__/booking-funnel.test.ts && RESEND_API_KEY=re_test_dummy npx --yes tsx --test lib/__tests__/primaryExclusiveWindow.test.ts",
     "test:e2e": "playwright test",
     "test:e2e:ui": "playwright test --ui",
     "check-labels": "tsx scripts/check-labels.ts"
@@ -29,6 +29,7 @@
     "react": "^18.2.0",
     "react-dom": "^18.2.0",
     "react-easy-crop": "^5.5.6",
+    "recharts": "^2.15.4",
     "resend": "^3.2.0",
     "tailwind-merge": "^2.6.1",
     "tailwindcss-animate": "^1.0.7",

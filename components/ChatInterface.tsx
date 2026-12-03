@@ -1,6 +1,7 @@
 /* eslint-disable react/no-unescaped-entities */
 'use client'
 
+import { closeAdminEmbed, isAdminEmbedded } from '@/lib/admin/embed'
 import { useEffect, useState, useRef, useCallback } from 'react'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
@@ -1505,6 +1506,11 @@ export default function ChatInterface({
 
   // Gestion du retour avec animation
   const handleBackClick = () => {
+    // Ouvert dans le panneau latéral de l'admin : on le ferme au lieu de naviguer.
+    if (isAdminEmbedded()) {
+      closeAdminEmbed()
+      return
+    }
     setIsNavigatingBack(true)
     setTimeout(() => {
       if (cameFromAdmin || isAdmin) {

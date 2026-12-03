@@ -21,7 +21,7 @@ export async function POST(request: NextRequest) {
     const body = await request.json()
     const bookingId = String(body.bookingId || '').trim()
     const chefIds: string[] = Array.isArray(body.chefIds)
-      ? [...new Set(body.chefIds.filter((id: unknown) => typeof id === 'string'))]
+      ? [...new Set<string>(body.chefIds.filter((id: unknown): id is string => typeof id === 'string'))]
       : []
 
     if (!bookingId) {
@@ -72,7 +72,7 @@ export async function POST(request: NextRequest) {
     // Preserve selection order
     const ordered = chefIds
       .map((id) => chefs.find((c: any) => c.id === id))
-      .filter(Boolean) as Array<{ id: string; name: string; email: string | null }>
+      .filter(Boolean) as unknown as Array<{ id: string; name: string; email: string | null }>
 
     const result = await createReassignBookingsForChefs(admin as any, source, ordered)
 

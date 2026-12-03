@@ -171,7 +171,7 @@ export function ChefMapPopup({
 
     return (
       <article
-        className="pointer-events-auto absolute bottom-[max(12px,env(safe-area-inset-bottom))] left-4 right-4 z-40 overflow-hidden rounded-[24px] border border-[#E8E6E1] bg-white shadow-[0_-8px_30px_rgba(0,0,0,0.10)] animate-in slide-in-from-bottom-4 duration-200 md:left-1/2 md:right-auto md:w-[min(512px,calc(100%-32px))] md:-translate-x-1/2"
+        className="pointer-events-auto absolute bottom-[max(28px,calc(env(safe-area-inset-bottom)+20px))] left-4 right-4 z-40 overflow-hidden rounded-[24px] border border-[#E8E6E1] bg-white shadow-[0_-8px_30px_rgba(0,0,0,0.10)] animate-in slide-in-from-bottom-4 duration-200 md:left-1/2 md:right-auto md:w-[min(512px,calc(100%-32px))] md:-translate-x-1/2"
         onClick={(event) => {
           event.stopPropagation()
           onCardClick?.()
