@@ -7,15 +7,17 @@
  *   Accept Tag Manager API ToS in the GCP console if prompted.
  *
  * Usage:
- *   node scripts/gtm-booking-funnel-setup.mjs [--dry-run] [--container GTM-W6XLJMD5] [--ga4 G-CB834F9YGR]
+ *   node scripts/gtm-booking-funnel-setup.mjs [--dry-run] [--publish] [--container GTM-W6XLJMD5] [--ga4 G-CB834F9YGR]
  *
- * Does NOT publish. Creates a workspace + tags/triggers/variables only.
+ * Creates a workspace + tags/triggers/variables. Pass --publish to create a
+ * version and publish it to the live environment.
  */
 
 import { execSync } from 'node:child_process'
 
 const args = process.argv.slice(2)
 const dryRun = args.includes('--dry-run')
+const shouldPublish = args.includes('--publish')
 const containerPublicId =
   args.find((a, i) => args[i - 1] === '--container') || 'GTM-W6XLJMD5'
 const ga4MeasurementId =
@@ -82,6 +84,21 @@ const EVENTS = [
     tagName: 'Booking | Confirmed',
     triggerName: 'Booking | CE - Confirmed',
   },
+  {
+    event: 'explore_brief_viewed',
+    tagName: 'Explore | Brief Viewed',
+    triggerName: 'Explore | CE - Brief Viewed',
+  },
+  {
+    event: 'explore_brief_submitted',
+    tagName: 'Explore | Brief Submitted',
+    triggerName: 'Explore | CE - Brief Submitted',
+  },
+  {
+    event: 'explore_brief_skipped',
+    tagName: 'Explore | Brief Skipped',
+    triggerName: 'Explore | CE - Brief Skipped',
+  },
 ]
 
 const DL_VARS = [
@@ -91,6 +108,9 @@ const DL_VARS = [
   { name: 'DLV - booking.error_type', key: 'error_type' },
   { name: 'DLV - booking.chef_slug', key: 'chef_slug' },
   { name: 'DLV - booking.service_type', key: 'service_type' },
+  { name: 'DLV - booking.form_type', key: 'form_type' },
+  { name: 'DLV - booking.funnel_version', key: 'funnel_version' },
+  { name: 'DLV - booking.outcome', key: 'outcome' },
 ]
 
 async function main() {
@@ -322,6 +342,39 @@ async function main() {
                   },
                 ],
               },
+              {
+                type: 'map',
+                map: [
+                  { type: 'template', key: 'name', value: 'form_type' },
+                  {
+                    type: 'template',
+                    key: 'value',
+                    value: '{{DLV - booking.form_type}}',
+                  },
+                ],
+              },
+              {
+                type: 'map',
+                map: [
+                  { type: 'template', key: 'name', value: 'funnel_version' },
+                  {
+                    type: 'template',
+                    key: 'value',
+                    value: '{{DLV - booking.funnel_version}}',
+                  },
+                ],
+              },
+              {
+                type: 'map',
+                map: [
+                  { type: 'template', key: 'name', value: 'outcome' },
+                  {
+                    type: 'template',
+                    key: 'value',
+                    value: '{{DLV - booking.outcome}}',
+                  },
+                ],
+              },
             ],
           },
         ]
@@ -352,7 +405,30 @@ async function main() {
       }
     }
 
-    console.log('\nDone. Workspace ready — NOT published.')
+    if (shouldPublish) {
+      console.log('Creating version + publishing…')
+      const version = await gtm(`${ws}/create_version`, {
+        method: 'POST',
+        body: {
+          name: `Booking funnel ${new Date().toISOString().slice(0, 10)}`,
+          notes:
+            'Individual 4-step + global 3-step booking funnel + explore brief events. Auto-published by gtm-booking-funnel-setup.mjs',
+        },
+      })
+      const versionId =
+        version.containerVersion?.containerVersionId ||
+        version.containerVersionId
+      if (!versionId) {
+        console.error('No containerVersionId returned', JSON.stringify(version, null, 2))
+      } else {
+        const published = await gtm(`${base}/versions/${versionId}/publish`, {
+          method: 'POST',
+        })
+        console.log('Published version', versionId, published.compilerError || 'OK')
+      }
+    } else {
+      console.log('\nDone. Workspace ready — NOT published (pass --publish).')
+    }
     console.log(
       `Open: https://tagmanager.google.com/#/container/accounts/${account.accountId}/containers/${container.containerId}/workspaces/${workspace.workspaceId}`
     )

@@ -12,6 +12,7 @@ type BookingRow = {
   created_at: string
   status: 'pending' | 'accepted' | 'refused' | 'expired' | 'validated_by_client' | 'cancelled' | 'completed'
   conversation_id: string | null
+  notes: string | null
 }
 
 type MessageRow = {
@@ -215,7 +216,11 @@ export async function GET(request: NextRequest) {
       fetchAllRows<BookingRow>(
         () => range(supabaseAdmin.from('booking_requests').select('id', { count: 'exact', head: true })),
         (from, to) =>
-          range(supabaseAdmin.from('booking_requests').select('id, chef_id, created_at, status, conversation_id'))
+          range(
+            supabaseAdmin
+              .from('booking_requests')
+              .select('id, chef_id, created_at, status, conversation_id, notes')
+          )
             .order('created_at', { ascending: true })
             .order('id', { ascending: true })
             .range(from, to)
@@ -263,6 +268,31 @@ export async function GET(request: NextRequest) {
     const statusDistribution = Object.entries(statusCounts)
       .map(([status, count]) => ({ status, count }))
       .sort((a, b) => b.count - a.count)
+
+    // Séparation individuel / global (notes [[mt:global]]). Les clones chefs d’une même
+    // diffusion globale comptent comme 1 demande client via fallback_group — ici on
+    // reporte le volume de lignes, et le dénominateur « client » approxime via marker.
+    const globalCurrent = bookingsCurrent.filter(
+      (b) => typeof b.notes === 'string' && b.notes.includes('[[mt:global]]')
+    )
+    const individualCurrent = bookingsCurrent.filter(
+      (b) => !(typeof b.notes === 'string' && b.notes.includes('[[mt:global]]'))
+    )
+    const completedLike = (b: BookingRow) =>
+      b.status === 'accepted' ||
+      b.status === 'validated_by_client' ||
+      b.status === 'completed'
+    const byFormType = {
+      individual: {
+        requests: individualCurrent.length,
+        completed: individualCurrent.filter(completedLike).length,
+      },
+      global: {
+        requests: globalCurrent.length,
+        completed: globalCurrent.filter(completedLike).length,
+      },
+      unknown: { requests: 0, completed: 0 },
+    }
 
     const chefById = new Map(chefs.map((chef) => [chef.id, chef]))
     const topChefCounts = bookingsCurrent.reduce<Record<string, number>>((acc, booking) => {
@@ -338,6 +368,7 @@ export async function GET(request: NextRequest) {
         start: currentStart.toISOString(),
         end: currentEnd.toISOString(),
       },
+      byFormType,
       kpis: {
         requests: bookingsCurrent.length,
         requestsDelta: percentageChange(bookingsCurrent.length, previousStart && previousEnd ? bookingsPrevious.length : null),

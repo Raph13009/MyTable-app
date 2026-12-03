@@ -307,6 +307,35 @@ export default function AdminAnalytics() {
         />
       </div>
 
+      {data.byFormType && (
+        <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
+          {(
+            [
+              { key: 'individual' as const, label: 'Tunnel individuel', hint: 'demandes /book/[chef]' },
+              { key: 'global' as const, label: 'Formulaires globaux', hint: 'lignes marquées [[mt:global]]' },
+            ] as const
+          ).map((row) => {
+            const stats = data.byFormType![row.key]
+            const rate =
+              stats.requests > 0 ? Math.round((stats.completed / stats.requests) * 100) : null
+            return (
+              <Card key={row.key} className="p-5">
+                <p className="text-sm text-[#697386]">{row.label}</p>
+                <div className="mt-2 flex items-baseline gap-3">
+                  <span className="text-2xl font-semibold tabular-nums text-[#0A2540]">{stats.requests}</span>
+                  <span className="text-sm text-[#8792A2]">demandes</span>
+                </div>
+                <p className="mt-1 text-sm text-[#425466]">
+                  {stats.completed} finalisées
+                  {rate !== null ? ` · ${rate}%` : ''}
+                </p>
+                <p className="mt-1 text-xs text-[#8792A2]">{row.hint}</p>
+              </Card>
+            )
+          })}
+        </div>
+      )}
+
       <div className="mt-4 grid grid-cols-1 gap-4 xl:grid-cols-3">
         <Card className="p-5 xl:col-span-2">
           <div className="flex flex-wrap items-center justify-between gap-3">

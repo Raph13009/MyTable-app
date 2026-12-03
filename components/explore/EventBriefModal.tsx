@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from '@/hooks/useTranslation'
 import { getMinBookingDate } from '@/lib/dateUtils'
@@ -9,6 +9,11 @@ import {
   normalizeExploreEventBrief,
   type ExploreEventBrief,
 } from '@/lib/exploreEventBrief'
+import {
+  trackExploreBriefSkipped,
+  trackExploreBriefSubmitted,
+  trackExploreBriefViewed,
+} from '@/lib/analytics/booking-funnel'
 
 type EventBriefModalProps = {
   open: boolean
@@ -28,10 +33,17 @@ export function EventBriefModal({
   const [city, setCity] = useState(initialCity)
   const [guests, setGuests] = useState(2)
   const minDate = getMinBookingDate()
+  const openedAt = useRef<number | null>(null)
 
   useEffect(() => {
     if (initialCity) setCity(initialCity)
   }, [initialCity])
+
+  useEffect(() => {
+    if (!open) return
+    openedAt.current = Date.now()
+    trackExploreBriefViewed()
+  }, [open])
 
   const complete = useMemo(
     () => isExploreEventBriefComplete({ date, city, guests }),
@@ -43,7 +55,15 @@ export function EventBriefModal({
   const handleSubmit = () => {
     const brief = normalizeExploreEventBrief({ date, city, guests })
     if (!brief) return
+    trackExploreBriefSubmitted()
     onComplete(brief)
+  }
+
+  const handleSkip = () => {
+    const dwell =
+      openedAt.current != null ? Math.max(0, Date.now() - openedAt.current) : undefined
+    trackExploreBriefSkipped({ dwell_ms: dwell })
+    onSkip()
   }
 
   return createPortal(
@@ -133,7 +153,7 @@ export function EventBriefModal({
           </button>
           <button
             type="button"
-            onClick={onSkip}
+            onClick={handleSkip}
             className="text-sm font-medium text-neutral-600 underline underline-offset-2 hover:text-neutral-900"
           >
             {t('explore.eventBrief.skip')}

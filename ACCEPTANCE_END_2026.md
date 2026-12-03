@@ -150,8 +150,10 @@
 
 ### #39 — GA4 / GTM publish
 
-- [ ] Events en Preview / DebugView
-- [ ] Publish + vérif rapports
+- [x] Code : funnel individuel 4 + global 3 (`form_type` / `funnel_version`) + explore brief events
+- [x] Admin analytics : split individuel / global
+- [ ] Console : dimensions `form_type`/`funnel_version`/`service_type`/`outcome` + key event `booking_completed` (scopes edit requis)
+- [ ] GTM : publish workspace Booking Funnel (scopes Tag Manager requis)
 
 ### #40 — WordPress FR/EN + CTA
 
@@ -178,5 +180,5 @@
 | #37 | ✅ ACCEPTÉ |
 | #21 | ✅ ACCEPTÉ |
 | #38 | reporté |
-| #39 | reporté |
+| #39 | 🟡 partiel (code livré, publish console en attente) |
 | #40 | reporté |
