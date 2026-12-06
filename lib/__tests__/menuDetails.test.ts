@@ -52,6 +52,18 @@ describe('normalizeChefMenusPayload', () => {
     assert.equal(result.length, MAX_MENUS_PER_CHEF)
     assert.equal(result[0].name_en, 'Menu EN 1')
     assert.equal(result[0].details?.[0].items[0].name_en, 'Soup')
+    assert.equal(result[0].sort_order, 0)
+    assert.equal(result[3].sort_order, 3)
+  })
+
+  it('keeps photo_url and sorts by sort_order', () => {
+    const result = normalizeChefMenusPayload([
+      { name: 'B', sort_order: 2, photo_url: 'https://example.com/b.jpg' },
+      { name: 'A', sort_order: 0, photo_url: ' https://example.com/a.jpg ' },
+    ])
+    assert.equal(result[0].name, 'A')
+    assert.equal(result[0].photo_url, 'https://example.com/a.jpg')
+    assert.equal(result[1].name, 'B')
   })
 })
 

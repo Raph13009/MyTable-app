@@ -75,7 +75,7 @@
       "menusDisclaimerBody": "ils varient avec la saison et l'arrivage, et votre menu se compose avec le chef.",
       "menusCtaButton": "Composer mon menu avec {{name}}",
       "discoverMenu": "Découvrir le menu",
-      "collapseMenu": "Réduire",
+      "collapseMenu": "Replier le menu",
       "menuIncluded": "Inclus",
       "menuChoice": "Au choix",
       "menusExpand": "Voir les {{count}} menus",
