@@ -114,6 +114,8 @@ export type NormalizedChefMenu = {
   description: string | null
   description_en: string | null
   price: number | null
+  photo_url: string | null
+  sort_order: number
   details: MenuDetailCategory[] | null
   key: string
 }
@@ -123,18 +125,25 @@ export function normalizeChefMenusPayload(menus: unknown, max = MAX_MENUS_PER_CH
   if (!Array.isArray(menus)) return []
 
   const normalized = menus
-    .map((menu: any) => {
+    .map((menu: any, index: number) => {
       const name = asTrimmedString(menu?.name)
       if (!name) return null
       const name_en = asTrimmedString(menu?.name_en) || null
       const description = asTrimmedString(menu?.description) || null
       const description_en = asTrimmedString(menu?.description_en) || null
+      const photo_url = asTrimmedString(menu?.photo_url) || null
       const rawPrice = menu?.price
       const priceNumber =
         rawPrice === null || rawPrice === undefined || rawPrice === ''
           ? null
           : Number.parseFloat(String(rawPrice))
       const price = Number.isFinite(priceNumber) ? priceNumber : null
+      const rawOrder = menu?.sort_order
+      const orderNumber =
+        rawOrder === null || rawOrder === undefined || rawOrder === ''
+          ? index
+          : Number.parseInt(String(rawOrder), 10)
+      const sort_order = Number.isFinite(orderNumber) ? orderNumber : index
       const details = menuDetailsForStorage(menu?.details)
       return {
         name,
@@ -142,8 +151,10 @@ export function normalizeChefMenusPayload(menus: unknown, max = MAX_MENUS_PER_CH
         description,
         description_en,
         price,
+        photo_url,
+        sort_order,
         details,
-        key: `${name}__${name_en || ''}__${description || ''}__${description_en || ''}__${price ?? ''}__${JSON.stringify(details)}`,
+        key: `${name}__${name_en || ''}__${description || ''}__${description_en || ''}__${price ?? ''}__${photo_url || ''}__${JSON.stringify(details)}`,
       } satisfies NormalizedChefMenu
     })
     .filter((menu): menu is NormalizedChefMenu => !!menu)
@@ -155,5 +166,8 @@ export function normalizeChefMenusPayload(menus: unknown, max = MAX_MENUS_PER_CH
     return true
   })
 
-  return deduped.slice(0, max)
+  return deduped
+    .sort((a, b) => a.sort_order - b.sort_order)
+    .slice(0, max)
+    .map((menu, index) => ({ ...menu, sort_order: index }))
 }

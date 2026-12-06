@@ -11,11 +11,7 @@ import {
   galleryUrls,
   resolvePortrait,
 } from '@/lib/chefProfile'
-import {
-  categoryLabel,
-  resolveLocalizedText,
-  type MenuDetailCategory,
-} from '@/lib/menuDetails'
+import { categoryLabel, resolveLocalizedText } from '@/lib/menuDetails'
 import { getOptimizedSupabaseImageUrl } from '@/lib/image-utils'
 import { ExploreChef } from './types'
 import { FramedPhoto } from './FramedPhoto'
@@ -558,12 +554,9 @@ export function ChefProfilePanel({
                 {t('explore.profile.menusEyebrow')}
               </span>
               <div className="mt-2 flex items-end justify-between gap-3">
-                <div>
-                  <h3 className="text-[22px] font-extrabold leading-tight text-[#1A2332]">
-                    {t('explore.profile.menusTitle', { name: firstName })}
-                  </h3>
-                  <p className="mt-1 text-[14px] italic text-[#6B7280]">{t('explore.profile.menusDisclaimer')}</p>
-                </div>
+                <h3 className="text-[22px] font-extrabold leading-tight text-[#1A2332]">
+                  {t('explore.profile.menusTitle', { name: firstName })}
+                </h3>
                 {menus.length > 1 && (
                   <div className="hidden shrink-0 gap-2 sm:flex">
                     <button
@@ -586,6 +579,23 @@ export function ChefProfilePanel({
                 )}
               </div>
 
+              <div className="mt-3 flex gap-2.5 rounded-[12px] border border-[#F0E2A0] border-l-[3px] border-l-[#FBCF03] bg-[#FFF9E6] px-3.5 py-3">
+                <span
+                  className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#FBCF03]/25 text-[#8A7400]"
+                  aria-hidden
+                >
+                  <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                    <circle cx="12" cy="12" r="9" />
+                    <path d="M12 10v5" />
+                    <path d="M12 7.5h.01" />
+                  </svg>
+                </span>
+                <p className="text-[13px] leading-relaxed text-[#4B5160]">
+                  <b className="font-semibold text-[#1A2332]">{t('explore.profile.menusDisclaimerLead')}</b>{' '}
+                  {t('explore.profile.menusDisclaimerBody')}
+                </p>
+              </div>
+
               <div
                 ref={menusTrackRef}
                 onScroll={onMenusScroll}
@@ -595,8 +605,12 @@ export function ChefProfilePanel({
                   <MenuCard
                     key={menu.id}
                     menu={menu}
-                    cover={images.length > 0 ? images[index % images.length] : null}
+                    cover={
+                      menu.photoUrl ||
+                      (images.length > 0 ? images[index % images.length] : null)
+                    }
                     locale={locale}
+                    t={t}
                   />
                 ))}
               </div>
@@ -761,21 +775,36 @@ function MenuCard({
   menu,
   cover,
   locale,
+  t,
 }: {
   menu: ChefProfileMenu
   cover: string | null
   locale: string
+  t: (key: string, params?: Record<string, string | number>) => string
 }) {
-  const courses = parseMenuCourses(menu.description, locale)
+  const [open, setOpen] = useState(false)
+  const details = menu.details ?? []
+  const title = resolveLocalizedText(menu.name, menu.nameEn, locale) || menu.name
+  const description = resolveLocalizedText(menu.description, menu.descriptionEn, locale)
+  const legacyCourses = details.length === 0 ? parseMenuCourses(description, locale) : []
   const priceLabel = formatPricePerPerson(menu.price, locale)
+  const hasExpandableContent = details.length > 0 || legacyCourses.length > 0
 
   return (
     <article className="flex w-[min(82%,330px)] shrink-0 snap-start flex-col overflow-hidden rounded-[18px] border border-[#E8E6E1] bg-white">
       {cover ? (
-        <div className="relative h-[180px] bg-[#F4F4F4]">
-          <FramedPhoto src={cover} alt="" width={520} quality={72} variant="thumb" />
+        <div className="relative aspect-[4/3] bg-[#F4F4F4]">
+          <FramedPhoto
+            src={cover}
+            alt=""
+            width={640}
+            quality={78}
+            variant="thumb"
+            fit="contain"
+            className="!object-center"
+          />
           {priceLabel && (
-            <span className="absolute left-3 top-3 rounded-full bg-white px-3 py-1.5 text-[14px] font-extrabold text-[#1A2332]">
+            <span className="absolute left-3 top-3 rounded-full bg-white/95 px-3 py-1.5 text-[14px] font-extrabold text-[#1A2332] shadow-sm">
               {priceLabel}
             </span>
           )}
@@ -790,20 +819,86 @@ function MenuCard({
         )
       )}
       <div className={`flex flex-1 flex-col px-5 pb-5 ${cover ? 'pt-4' : 'pt-3'}`}>
-        <h4 className="text-[18px] font-bold text-[#1A2332]">{menu.name}</h4>
-        {courses.length > 0 ? (
-          <div className="mt-3 space-y-2.5">
-            {courses.map((course) => (
-              <div key={`${menu.id}-${course.label}`}>
-                <p className="text-[11px] font-bold uppercase tracking-[0.08em] text-[#D4B014]">{course.label}</p>
-                <p className="mt-0.5 text-[14px] leading-relaxed text-[#2B2F36]">{course.body}</p>
+        <h4 className="text-[18px] font-bold leading-snug text-[#1A2332]">{title}</h4>
+        {description && (
+          <p className="mt-2 text-[14px] leading-relaxed text-[#4B5160]">{description}</p>
+        )}
+
+        {hasExpandableContent && (
+          <div className="mt-4 border-t border-[#EFEDE8] pt-3">
+            <button
+              type="button"
+              aria-expanded={open}
+              onClick={() => setOpen((value) => !value)}
+              className="group inline-flex w-full items-center justify-between gap-3 rounded-[10px] py-1.5 text-left transition hover:bg-[#FAFAF8]"
+            >
+              <span className="text-[13px] font-semibold tracking-[0.01em] text-[#1A2332]">
+                {open ? t('explore.profile.collapseMenu') : t('explore.profile.discoverMenu')}
+              </span>
+              <span
+                className={`inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-[#E8E6E1] bg-white text-[#1A2332] transition-transform duration-300 ${
+                  open ? 'rotate-180' : ''
+                }`}
+                aria-hidden
+              >
+                <svg className="h-3.5 w-3.5" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2">
+                  <path d="M5 7.5 10 12.5 15 7.5" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              </span>
+            </button>
+
+            <div
+              className={`grid transition-[grid-template-rows] duration-300 ease-out ${
+                open ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'
+              }`}
+            >
+              <div className="overflow-hidden">
+                <div className="space-y-4 pb-1 pt-3">
+                  {details.map((category) => {
+                    const items = category.items
+                      .map((item) => resolveLocalizedText(item.name_fr, item.name_en, locale))
+                      .filter((value): value is string => Boolean(value))
+                    if (items.length === 0) return null
+                    return (
+                      <div key={`${menu.id}-${category.key}`} className="border-b border-[#F1EEE8] pb-3 last:border-b-0 last:pb-0">
+                        <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+                          <p className="text-[12px] font-bold uppercase tracking-[0.08em] text-[#1A2332]">
+                            {categoryLabel(category.key, locale)}
+                          </p>
+                          {category.selection === 'choice' && (
+                            <span className="rounded-full bg-[#FFF6D6] px-2 py-0.5 text-[11px] font-semibold text-[#8A7400]">
+                              {t('explore.profile.menuChoice')}
+                            </span>
+                          )}
+                        </div>
+                        <ul className="mt-2 space-y-1.5">
+                          {items.map((item) => (
+                            <li
+                              key={`${menu.id}-${category.key}-${item}`}
+                              className="flex gap-2 text-[14px] leading-relaxed text-[#2B2F36]"
+                            >
+                              <span className="mt-[9px] h-1 w-1 shrink-0 rounded-full bg-[#D4B014]" aria-hidden />
+                              <span>{item}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    )
+                  })}
+
+                  {details.length === 0 &&
+                    legacyCourses.map((course) => (
+                      <div key={`${menu.id}-${course.label}`}>
+                        <p className="text-[12px] font-bold uppercase tracking-[0.08em] text-[#1A2332]">
+                          {course.label}
+                        </p>
+                        <p className="mt-1.5 text-[14px] leading-relaxed text-[#2B2F36]">{course.body}</p>
+                      </div>
+                    ))}
+                </div>
               </div>
-            ))}
+            </div>
           </div>
-        ) : (
-          menu.description && (
-            <p className="mt-2 whitespace-pre-line text-[14px] leading-relaxed text-[#4B5160]">{menu.description}</p>
-          )
         )}
       </div>
     </article>

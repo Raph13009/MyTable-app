@@ -18,7 +18,9 @@ export async function GET(_request: Request, context: RouteContext) {
   const supabase = createAdminClient()
   const chefSelectBase =
     'id, slug, name, city, profile_picture, primary_dish_photo, dish_photos, cuisine_style, cuisine_style_en, portrait_fr, portrait_en, availability_radius_km, min_guests, max_guests'
-  const menusSelectFull = 'menus(id, name, name_en, description, description_en, price, details)'
+  const menusSelectFull =
+    'menus(id, name, name_en, description, description_en, price, photo_url, sort_order, details)'
+  const menusSelectPartial = 'menus(id, name, name_en, description, description_en, price, details)'
   const menusSelectLegacy = 'menus(id, name, description, price)'
 
   let { data, error } = await (supabase.from('chefs') as any)
@@ -27,7 +29,14 @@ export async function GET(_request: Request, context: RouteContext) {
     .eq('is_publicly_visible', true)
     .maybeSingle()
 
-  // Hosted DB may not have migration 036 yet — fall back to legacy menu columns.
+  // Hosted DB may lag migrations — fall back gracefully.
+  if (error && /photo_url|sort_order/i.test(error.message || '')) {
+    ;({ data, error } = await (supabase.from('chefs') as any)
+      .select(`${chefSelectBase}, ${menusSelectPartial}`)
+      .eq('slug', slug)
+      .eq('is_publicly_visible', true)
+      .maybeSingle())
+  }
   if (error && /details|name_en|description_en/i.test(error.message || '')) {
     ;({ data, error } = await (supabase.from('chefs') as any)
       .select(`${chefSelectBase}, ${menusSelectLegacy}`)
@@ -58,6 +67,10 @@ export async function GET(_request: Request, context: RouteContext) {
       const rawPrice = menu?.price
       const parsed = typeof rawPrice === 'number' ? rawPrice : Number.parseFloat(String(rawPrice ?? ''))
       const details = normalizeMenuDetails(menu?.details)
+      const sortOrder =
+        typeof menu?.sort_order === 'number' && Number.isFinite(menu.sort_order)
+          ? menu.sort_order
+          : Number.MAX_SAFE_INTEGER
       return {
         id: String(menu.id || `${name}-${parsed}`),
         name,
@@ -72,10 +85,17 @@ export async function GET(_request: Request, context: RouteContext) {
             ? menu.description_en.trim()
             : null,
         price: Number.isFinite(parsed) ? parsed : null,
+        photoUrl:
+          typeof menu?.photo_url === 'string' && menu.photo_url.trim()
+            ? menu.photo_url.trim()
+            : null,
         details: details.length > 0 ? details : null,
-      } satisfies ChefProfileMenu
+        _sortOrder: sortOrder,
+      }
     })
-    .filter((menu: ChefProfileMenu | null): menu is ChefProfileMenu => !!menu)
+    .filter(Boolean)
+    .sort((a: any, b: any) => a._sortOrder - b._sortOrder)
+    .map(({ _sortOrder, ...menu }: any) => menu as ChefProfileMenu)
 
   const priced = menus
     .map((menu) => menu.price)

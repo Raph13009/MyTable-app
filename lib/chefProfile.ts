@@ -13,6 +13,7 @@ export type ChefProfileMenu = {
   description: string | null
   descriptionEn: string | null
   price: number | null
+  photoUrl: string | null
   details: MenuDetailCategory[] | null
 }
 

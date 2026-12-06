@@ -8,14 +8,8 @@ import { slugifyChefName } from '@/lib/chef-slug'
 import { MAX_CHEF_DISH_PHOTOS } from '@/lib/chefProfile'
 import { buildChefMapProfileUrl } from '@/lib/chefPublicUrl'
 import AvatarCropper from '@/components/admin/AvatarCropper'
-
-interface Menu {
-  id: string
-  chef_id: string
-  name: string
-  description: string | null
-  price: number | null
-}
+import { ChefMenuEditor, type AdminChefMenu } from '@/components/admin/ChefMenuEditor'
+import { normalizeMenuDetails } from '@/lib/menuDetails'
 
 interface MapboxFeature {
   id: string
@@ -122,9 +116,7 @@ export default function ChefFormPage() {
     is_publicly_visible: true,
     profile_picture: null as File | null,
   })
-  const [menus, setMenus] = useState<Menu[]>([])
-  const [menuDraft, setMenuDraft] = useState({ name: '', description: '', price: '' })
-  const [editingMenuId, setEditingMenuId] = useState<string | null>(null)
+  const [menus, setMenus] = useState<AdminChefMenu[]>([])
   const [currentProfilePicture, setCurrentProfilePicture] = useState<string | null>(null)
   const [pendingProfilePreview, setPendingProfilePreview] = useState<string | null>(null)
   const [cropSourceImage, setCropSourceImage] = useState<string | null>(null)
@@ -485,7 +477,21 @@ export default function ChefFormPage() {
         .select('*')
         .eq('chef_id', chefId)
 
-      setMenus(menusData || [])
+      const loadedMenus: AdminChefMenu[] = (menusData || [])
+        .map((menu: any, index: number) => ({
+          id: String(menu.id),
+          chef_id: String(menu.chef_id || chefId),
+          name: menu.name || '',
+          name_en: menu.name_en ?? null,
+          description: menu.description ?? null,
+          description_en: menu.description_en ?? null,
+          price: typeof menu.price === 'number' ? menu.price : null,
+          photo_url: menu.photo_url ?? null,
+          sort_order: typeof menu.sort_order === 'number' ? menu.sort_order : index,
+          details: normalizeMenuDetails(menu.details),
+        }))
+        .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0))
+      setMenus(loadedMenus)
     } catch (error) {
       console.error('Error fetching chef:', error)
       showToast('Erreur lors du chargement du chef', 'error')
@@ -896,7 +902,11 @@ export default function ChefFormPage() {
         resolvedLongitude = geocoded.longitude
       }
 
-      const menusToSave = menusWithPendingEdit(menus)
+      const menusToSave = menus.map((menu, index) => ({
+        ...menu,
+        sort_order: index,
+        details: normalizeMenuDetails(menu.details),
+      }))
 
       const payload = {
         slug,
@@ -951,7 +961,6 @@ export default function ChefFormPage() {
       setCurrentDishPhotos(dishPhotos)
       setPrimaryDishIndex(0)
       setMenus(menusToSave)
-      resetMenuDraft()
       setFormData((prev) => ({ ...prev, profile_picture: null }))
       clearPendingProfilePreview()
       if (profileFileInputRef.current) {
@@ -969,69 +978,6 @@ export default function ChefFormPage() {
       setDishPhotoFiles([])
       setDishPhotoPreviews([])
       isSubmittingRef.current = false
-    }
-  }
-
-  const parseMenuDraft = () => {
-    const name = menuDraft.name.trim()
-    if (!name) return null
-
-    const description = menuDraft.description.trim() || null
-    const parsedPrice = menuDraft.price.trim() === '' ? null : Number.parseFloat(menuDraft.price)
-    const price = parsedPrice !== null && Number.isFinite(parsedPrice) ? parsedPrice : null
-    return { name, description, price }
-  }
-
-  const resetMenuDraft = () => {
-    setMenuDraft({ name: '', description: '', price: '' })
-    setEditingMenuId(null)
-  }
-
-  const startEditMenu = (menu: Menu) => {
-    setEditingMenuId(menu.id)
-    setMenuDraft({
-      name: menu.name || '',
-      description: menu.description || '',
-      price: menu.price === null || menu.price === undefined ? '' : String(menu.price),
-    })
-  }
-
-  /** Apply an in-progress edit draft into the local menus list before save. */
-  const menusWithPendingEdit = (currentMenus: Menu[]): Menu[] => {
-    if (!editingMenuId) return currentMenus
-    const draft = parseMenuDraft()
-    if (!draft) return currentMenus
-    return currentMenus.map((menu) =>
-      menu.id === editingMenuId ? { ...menu, ...draft } : menu
-    )
-  }
-
-  const saveMenuDraft = () => {
-    const draft = parseMenuDraft()
-    if (!draft) return
-
-    if (editingMenuId) {
-      setMenus((prev) =>
-        prev.map((menu) => (menu.id === editingMenuId ? { ...menu, ...draft } : menu))
-      )
-    } else {
-      setMenus((prev) => [
-        ...prev,
-        {
-          id: crypto.randomUUID(),
-          chef_id: chefId || 'temp',
-          ...draft,
-        },
-      ])
-    }
-
-    resetMenuDraft()
-  }
-
-  const removeMenu = (menuId: string) => {
-    setMenus((prev) => prev.filter((menu) => menu.id !== menuId))
-    if (editingMenuId === menuId) {
-      resetMenuDraft()
     }
   }
 
@@ -1559,106 +1505,11 @@ export default function ChefFormPage() {
               <section>
                 <h2 className="mb-4 text-sm font-semibold uppercase tracking-wide text-[#6B7280]">Menus</h2>
 
-                {menus.length > 0 && (
-                  <div className="space-y-4">
-                    {menus.map((menu) => (
-                      <div
-                        key={menu.id}
-                        className={`rounded-[12px] border p-4 transition ${
-                          editingMenuId === menu.id
-                            ? 'border-black bg-gray-50'
-                            : 'border-[#EAEAEA] hover:bg-gray-50'
-                        }`}
-                      >
-                        <div className="flex items-start justify-between gap-4">
-                          <div className="flex-1">
-                            <h3 className="text-sm font-semibold text-black">{menu.name}</h3>
-                            {menu.description && <p className="mt-1 text-sm text-[#6B7280]">{menu.description}</p>}
-                            {menu.price !== null && menu.price !== undefined && (
-                              <p className="mt-2 text-sm font-semibold text-black">{menu.price.toFixed(2)} €</p>
-                            )}
-                          </div>
-                          <div className="flex shrink-0 flex-col gap-1 sm:flex-row">
-                            <button
-                              type="button"
-                              onClick={() => startEditMenu(menu)}
-                              className="inline-flex h-9 items-center justify-center rounded-[8px] border border-[#EAEAEA] bg-white px-3 text-sm font-medium text-[#111111] hover:bg-gray-50"
-                            >
-                              Modifier
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => removeMenu(menu.id)}
-                              className="inline-flex h-9 items-center justify-center rounded-[8px] border border-transparent px-3 text-sm font-medium text-red-600 hover:bg-red-50"
-                            >
-                              Supprimer
-                            </button>
-                          </div>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-
-                <div className="mt-5 rounded-[12px] border border-[#EAEAEA] bg-white p-4">
-                  <p className="mb-3 text-sm font-semibold">
-                    {editingMenuId ? 'Modifier le menu' : 'Ajouter un menu'}
-                  </p>
-                  <div className="space-y-4">
-                    <div>
-                      <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-[#6B7280]">Nom du menu</label>
-                      <input
-                        type="text"
-                        placeholder="Ex: Menu Découverte"
-                        value={menuDraft.name}
-                        onChange={(e) => setMenuDraft({ ...menuDraft, name: e.target.value })}
-                        className="h-11 w-full rounded-[10px] border border-[#EAEAEA] bg-white px-3 text-sm outline-none transition focus:border-black"
-                      />
-                    </div>
-                    <div>
-                      <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-[#6B7280]">Description</label>
-                      <textarea
-                        placeholder="Ex: Entrée, plat, dessert — produits de saison"
-                        value={menuDraft.description}
-                        onChange={(e) => setMenuDraft({ ...menuDraft, description: e.target.value })}
-                        rows={3}
-                        className="w-full rounded-[10px] border border-[#EAEAEA] bg-white px-3 py-2.5 text-sm outline-none transition focus:border-black"
-                      />
-                    </div>
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                      <div>
-                        <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-[#6B7280]">Prix (€)</label>
-                        <input
-                          type="number"
-                          step="0.01"
-                          placeholder="0.00"
-                          value={menuDraft.price}
-                          onChange={(e) => setMenuDraft({ ...menuDraft, price: e.target.value })}
-                          className="h-11 w-full rounded-[10px] border border-[#EAEAEA] bg-white px-3 text-sm outline-none transition focus:border-black"
-                        />
-                      </div>
-                      <div className="flex items-end gap-2">
-                        {editingMenuId && (
-                          <button
-                            type="button"
-                            onClick={resetMenuDraft}
-                            className="inline-flex h-11 items-center rounded-[10px] border border-[#EAEAEA] bg-white px-4 text-sm font-medium text-[#111111] hover:bg-gray-50"
-                          >
-                            Annuler
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          onClick={saveMenuDraft}
-                          disabled={!menuDraft.name.trim()}
-                          className="inline-flex h-11 items-center rounded-[10px] bg-black px-5 text-sm font-medium text-white disabled:opacity-50"
-                        >
-                          {editingMenuId ? 'Enregistrer le menu' : 'Ajouter le menu'}
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                </div>
+                <ChefMenuEditor
+                  menus={menus}
+                  chefId={chefId}
+                  onChange={setMenus}
+                />
 
                 <div className="mt-6 flex flex-col gap-3 sm:flex-row">
                   <button type="button" onClick={() => leaveForm()} className="inline-flex h-11 items-center justify-center rounded-[10px] border border-[#EAEAEA] bg-white px-5 text-sm font-medium text-[#111111] hover:bg-gray-50">

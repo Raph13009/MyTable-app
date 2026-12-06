@@ -185,6 +185,8 @@ export async function POST(request: NextRequest) {
           description: menu.description,
           description_en: menu.description_en,
           price: menu.price,
+          photo_url: menu.photo_url,
+          sort_order: menu.sort_order,
           details: menu.details,
         }))
 
