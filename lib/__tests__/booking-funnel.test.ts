@@ -13,6 +13,10 @@ import {
   trackBookingStepCompleted,
   trackBookingStepView,
   trackBookingValidationError,
+  trackExploreBriefSkipped,
+  trackExploreBriefSubmitted,
+  trackExploreBriefViewed,
+  trackExploreMapEngaged,
 } from '../analytics/booking-funnel'
 import { resetDataLayerDedupeForTests } from '../analytics/dataLayer'
 
@@ -93,5 +97,27 @@ describe('booking funnel helpers', () => {
     assert.equal(trackBookingStepView({ step_number: 2, chef_id: 'c1' }), false)
     const layer = (globalThis as any).window.dataLayer as unknown[]
     assert.equal(layer.length, 2)
+  })
+
+  it('tracks explore brief dwell on submit and skip', () => {
+    assert.equal(trackExploreBriefViewed(), true)
+    assert.equal(trackExploreBriefSubmitted({ dwell_ms: 4200.7 }), true)
+    assert.equal(trackExploreBriefSkipped({ dwell_ms: 1500 }), true)
+    const layer = (globalThis as any).window.dataLayer as Record<string, unknown>[]
+    assert.equal(layer[0].event, 'explore_brief_viewed')
+    assert.equal(layer[1].event, 'explore_brief_submitted')
+    assert.equal(layer[1].dwell_ms, 4201)
+    assert.equal(layer[2].event, 'explore_brief_skipped')
+    assert.equal(layer[2].dwell_ms, 1500)
+  })
+
+  it('tracks explore map engaged only above 1s', () => {
+    assert.equal(trackExploreMapEngaged({ dwell_ms: 500 }), false)
+    assert.equal(trackExploreMapEngaged({ dwell_ms: 2500 }), true)
+    const layer = (globalThis as any).window.dataLayer as Record<string, unknown>[]
+    assert.equal(layer.length, 1)
+    assert.equal(layer[0].event, 'explore_map_engaged')
+    assert.equal(layer[0].dwell_ms, 2500)
+    assert.equal(layer[0].funnel_name, 'explore_map')
   })
 })

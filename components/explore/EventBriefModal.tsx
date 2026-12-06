@@ -52,17 +52,18 @@ export function EventBriefModal({
 
   if (!open || typeof document === 'undefined') return null
 
+  const dwellMs = () =>
+    openedAt.current != null ? Math.max(0, Date.now() - openedAt.current) : undefined
+
   const handleSubmit = () => {
     const brief = normalizeExploreEventBrief({ date, city, guests })
     if (!brief) return
-    trackExploreBriefSubmitted()
+    trackExploreBriefSubmitted({ dwell_ms: dwellMs() })
     onComplete(brief)
   }
 
   const handleSkip = () => {
-    const dwell =
-      openedAt.current != null ? Math.max(0, Date.now() - openedAt.current) : undefined
-    trackExploreBriefSkipped({ dwell_ms: dwell })
+    trackExploreBriefSkipped({ dwell_ms: dwellMs() })
     onSkip()
   }
 

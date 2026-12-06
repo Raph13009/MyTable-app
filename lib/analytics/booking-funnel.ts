@@ -304,11 +304,12 @@ export function trackExploreBriefViewed(): boolean {
   })
 }
 
-export function trackExploreBriefSubmitted(): boolean {
+export function trackExploreBriefSubmitted(opts?: { dwell_ms?: number }): boolean {
   return pushDataLayer({
     event: 'explore_brief_submitted',
     funnel_name: 'explore_brief',
     outcome: 'submitted',
+    ...(typeof opts?.dwell_ms === 'number' ? { dwell_ms: Math.max(0, Math.round(opts.dwell_ms)) } : {}),
   })
 }
 
@@ -317,6 +318,20 @@ export function trackExploreBriefSkipped(opts?: { dwell_ms?: number }): boolean 
     event: 'explore_brief_skipped',
     funnel_name: 'explore_brief',
     outcome: 'skipped',
-    ...(typeof opts?.dwell_ms === 'number' ? { dwell_ms: opts.dwell_ms } : {}),
+    ...(typeof opts?.dwell_ms === 'number' ? { dwell_ms: Math.max(0, Math.round(opts.dwell_ms)) } : {}),
+  })
+}
+
+/**
+ * Active time on the interactive map (tab visible, map mode, brief closed).
+ * One event per explore visit with total accumulated dwell_ms.
+ */
+export function trackExploreMapEngaged(opts: { dwell_ms: number }): boolean {
+  const dwell_ms = Math.max(0, Math.round(opts.dwell_ms))
+  if (dwell_ms < 1000) return false
+  return pushDataLayer({
+    event: 'explore_map_engaged',
+    funnel_name: 'explore_map',
+    dwell_ms,
   })
 }
