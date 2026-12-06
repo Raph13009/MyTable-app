@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { normalizeExtraLines } from '@/lib/bookingMenuLines'
 
 export async function POST(request: NextRequest) {
   try {
@@ -49,10 +50,17 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Only the chef can add extras' }, { status: 403 })
     }
 
-    // Sauvegarder les extras dans le champ extras (JSONB)
-    // Format: [{"name": "...", "price": ...}, ...]
-    // Si le champ extras n'existe pas encore (ancienne DB), on utilise notes en fallback
-    const extrasArray = extras || []
+    // Format: [{"name": "...", "price": ..., "quantity": int}, ...]
+    if (!Array.isArray(extras)) {
+      return NextResponse.json({ error: 'extras doit être un tableau' }, { status: 400 })
+    }
+    const extrasArray = normalizeExtraLines(extras)
+    if (extras.length > 0 && extrasArray.length !== extras.length) {
+      return NextResponse.json(
+        { error: 'Extras invalides (nom, prix, quantité entière ≥ 1)' },
+        { status: 400 }
+      )
+    }
 
     // Essayer d'abord avec le champ extras (JSONB)
     const { error: updateError } = await supabaseAdmin
@@ -84,7 +92,7 @@ export async function POST(request: NextRequest) {
       throw updateError
     }
 
-    return NextResponse.json({ success: true })
+    return NextResponse.json({ success: true, extras: extrasArray })
   } catch (error: any) {
     console.error('Error saving extras:', error)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
@@ -151,7 +159,7 @@ export async function GET(request: NextRequest) {
       }
     }
 
-    return NextResponse.json({ extras })
+    return NextResponse.json({ extras: normalizeExtraLines(extras) })
   } catch (error: any) {
     console.error('Error fetching extras:', error)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })

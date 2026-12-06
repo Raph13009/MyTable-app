@@ -47,6 +47,22 @@ describe('bookingMenuLines', () => {
     assert.equal(sumExtrasTotal([{ name: 'Vin', price: 20, quantity: 3 }]), 60)
   })
 
+  it('preserves and enriches menu description', () => {
+    const stored = normalizeMenuLines([
+      { name: 'Signature', unit_price: 40, quantity: 2, description: 'Entrée + plat + dessert' },
+    ])
+    assert.equal(stored[0].description, 'Entrée + plat + dessert')
+
+    const enriched = resolveBookingMenuLines({
+      menuLines: [{ name: 'Signature', unit_price: 40, quantity: 2, menu_id: 'm1' }],
+      menuId: 'm1',
+      menuName: 'Signature',
+      menuDescription: 'Entrée + plat + dessert',
+      guestsCount: 2,
+    })
+    assert.equal(enriched[0].description, 'Entrée + plat + dessert')
+  })
+
   it('calculateBookingTotal uses menu lines for repas', () => {
     const total = calculateBookingTotal('repas_domicile', {
       menuPrice: 45,

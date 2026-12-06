@@ -324,6 +324,7 @@
     "addExtra": "Add an extra",
     "extraName": "Extra name",
     "extraPrice": "Price (€)",
+    "extraQuantity": "Quantity",
     "total": "Total",
     "pricePerMenu": "Price per menu",
     "menuCount": "Number of menus",
