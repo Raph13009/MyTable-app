@@ -158,8 +158,20 @@ export default function AdminShell({
   children: ReactNode
 }) {
   const [drawerOpen, setDrawerOpen] = useState(false)
-  const { data: exhausted } = useAdminQuery(adminKeys.exhausted, fetchExhausted)
-  const reassignCount = (exhausted ?? []).filter((b) => !b.alreadyReassigned).length
+  const { data: exhausted, refetch: refetchExhausted } = useAdminQuery(
+    adminKeys.exhausted,
+    fetchExhausted,
+    { ttl: 15_000 }
+  )
+  const reassignCount = exhausted?.count ?? 0
+
+  // Keep the badge fresh without a full page reload (expiry/refus happen via cron).
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      void refetchExhausted()
+    }, 30_000)
+    return () => window.clearInterval(id)
+  }, [refetchExhausted])
 
   useEffect(() => {
     document.body.style.overflow = drawerOpen ? 'hidden' : ''

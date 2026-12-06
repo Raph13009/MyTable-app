@@ -7,6 +7,8 @@
 import { haversineDistanceKm } from '@/lib/geo'
 
 export const GLOBAL_BOOKING_MARKER = '[[mt:global]]'
+/** Locale client pour emails transactionnels (ex. `[[mt:lang:en]]`). */
+export const LOCALE_MARKER_RE = /\[\[mt:lang:(fr|en)\]\]/i
 export const GLOBAL_MAX_MATCHED_CHEFS = 3
 export const GLOBAL_MAX_ACCEPTED = 1
 /** Référentiel bas si aucun menu compatible (#37 / Raph). */
@@ -55,13 +57,26 @@ export function isGlobalBookingNotes(notes: string | null | undefined): boolean 
 
 export function stripGlobalMarker(notes: string | null | undefined): string {
   if (!notes) return ''
-  return notes.replace(GLOBAL_BOOKING_MARKER, '').trim()
+  return notes.replace(GLOBAL_BOOKING_MARKER, '').replace(LOCALE_MARKER_RE, '').trim()
 }
 
 export function withGlobalMarker(notes: string | null | undefined): string {
   const body = (notes || '').trim()
   if (body.includes(GLOBAL_BOOKING_MARKER)) return body
   return body ? `${GLOBAL_BOOKING_MARKER}\n${body}` : GLOBAL_BOOKING_MARKER
+}
+
+export function getLocaleFromBookingNotes(notes: string | null | undefined): 'fr' | 'en' {
+  if (typeof notes !== 'string') return 'fr'
+  const match = notes.match(LOCALE_MARKER_RE)
+  return match?.[1]?.toLowerCase() === 'en' ? 'en' : 'fr'
+}
+
+export function withLocaleMarker(notes: string | null | undefined, locale?: string | null): string {
+  const lang = locale === 'en' ? 'en' : 'fr'
+  const marker = `[[mt:lang:${lang}]]`
+  const body = (notes || '').replace(LOCALE_MARKER_RE, '').trim()
+  return body ? `${marker}\n${body}` : marker
 }
 
 export function validateGlobalBudget(

@@ -49,6 +49,7 @@ if [ -f "$ROOT_DIR/supabase/migrations/036_menu_details.sql" ]; then
   echo "Ensuring menu details columns..."
   psql_run < "$ROOT_DIR/supabase/migrations/036_menu_details.sql" >/dev/null
 fi
+# 037 resets the admin reprise queue — apply only once intentionally (not on every bootstrap).
 
 # Grant the PostgREST roles access to the public schema. Hosted Supabase wires
 # these up automatically; a schema applied directly with psql does not, so anon

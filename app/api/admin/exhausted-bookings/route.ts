@@ -1,8 +1,15 @@
 import { NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { createClient } from '@/lib/supabase/server'
+import {
+  isAlreadyReassignedNotes,
+  isOpenForAdminReprise,
+  isReassignCloneNotes,
+} from '@/lib/adminReprise'
 
 const ADMIN_UID = '8d154623-1aba-475c-9a7b-9ab39f3f84d2'
+/** UI list size — total open count is returned separately and is not capped. */
+const LIST_LIMIT = 100
 
 export const dynamic = 'force-dynamic'
 
@@ -18,6 +25,9 @@ export async function GET() {
     }
 
     const admin = createAdminClient()
+
+    // Fetch all expired/refused candidates (id+notes for accurate count; full rows for the list).
+    // No hard cap of 80 on the open-count — that previously froze the badge at 80.
     const { data, error } = await admin
       .from('booking_requests')
       .select(
@@ -25,22 +35,22 @@ export async function GET() {
       )
       .in('status', ['expired', 'refused'])
       .order('updated_at', { ascending: false })
-      .limit(80)
 
     if (error) throw error
 
-    const bookings = (data || []).map((row: any) => ({
-      ...row,
-      chefName: row.chefs?.name || null,
-      alreadyReassigned: typeof row.notes === 'string' && row.notes.includes('[[mt:reassigned:'),
-      isReassignClone:
-        typeof row.notes === 'string' && row.notes.includes('[[mt:reassign]]'),
-    }))
+    const open = (data || [])
+      .filter((row: any) => isOpenForAdminReprise(String(row.status || ''), row.notes))
+      .map((row: any) => ({
+        ...row,
+        chefName: row.chefs?.name || null,
+        alreadyReassigned: isAlreadyReassignedNotes(row.notes),
+        isReassignClone: isReassignCloneNotes(row.notes),
+      }))
 
-    // Masquer les clones de reprise dans la file « sources »
-    const sources = bookings.filter((b) => !b.isReassignClone)
+    const count = open.length
+    const bookings = open.slice(0, LIST_LIMIT)
 
-    return NextResponse.json({ bookings: sources })
+    return NextResponse.json({ bookings, count })
   } catch (e: any) {
     console.error('[exhausted-bookings]', e)
     return NextResponse.json({ error: e.message || 'Erreur' }, { status: 500 })

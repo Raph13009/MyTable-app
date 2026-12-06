@@ -60,6 +60,8 @@ describe('booking funnel helpers', () => {
     const layer = (globalThis as any).window.dataLayer as Record<string, unknown>[]
     assert.equal(layer.length, 5)
     assert.equal(layer[0].event, 'booking_form_started')
+    assert.equal(layer[0].form_type, 'individual')
+    assert.equal(layer[0].funnel_version, '4')
     assert.equal(layer[1].event, 'booking_step_view')
     assert.equal(layer[1].step_name, 'service_type')
     assert.equal(typeof layer[1].step_number, 'number')
@@ -69,11 +71,19 @@ describe('booking funnel helpers', () => {
     assert.equal(layer[3].error_type, 'business_rule')
     assert.deepEqual(layer[3].error_fields, ['bookingDate', 'guestsCount'])
     assert.equal(layer[4].event, 'booking_completed')
+    assert.equal(layer[4].form_type, 'individual')
 
     const serialized = JSON.stringify(layer)
     assert.equal(serialized.includes('@'), false)
     assert.equal(serialized.includes('email'), false)
     assert.equal(serialized.includes('phone'), false)
+  })
+
+  it('rejects retired 5th-step numbers', () => {
+    assert.equal(trackBookingStepView({ step_number: 5, chef_id: 'c1' }), false)
+    assert.equal(trackBookingStepCompleted({ step_number: 5, chef_id: 'c1' }), false)
+    const layer = (globalThis as any).window.dataLayer as unknown[]
+    assert.equal(layer.length, 0)
   })
 
   it('dedupes form_started and identical rapid pushes', () => {

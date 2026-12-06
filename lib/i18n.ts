@@ -8,26 +8,56 @@ export type Locale = 'fr' | 'en'
 export const defaultLocale: Locale = 'fr'
 export const supportedLocales: Locale[] = ['fr', 'en']
 
+export function isLocale(value: unknown): value is Locale {
+  return value === 'fr' || value === 'en'
+}
+
+/** Read `?lang=` from the current URL without mutating localStorage. */
+export function getLocaleFromUrl(search?: string): Locale | null {
+  if (typeof window === 'undefined' && search == null) return null
+  const raw =
+    search != null
+      ? new URLSearchParams(search.startsWith('?') ? search.slice(1) : search).get('lang')
+      : new URLSearchParams(window.location.search).get('lang')
+  if (!raw) return null
+  const lang = raw.trim().toLowerCase().replace('_', '-').split('-')[0]
+  return isLocale(lang) ? lang : null
+}
+
 /**
- * Detect browser language with fallback
+ * Resolve display locale:
+ * URL `?lang=` > localStorage > navigator > `fr`.
+ * Never writes localStorage — only the language selector should persist a choice.
  */
-export function detectBrowserLocale(): Locale {
+export function resolveLocale(): Locale {
   if (typeof window === 'undefined') return defaultLocale
 
-  // Check localStorage first (user preference)
-  const stored = localStorage.getItem('locale') as Locale | null
-  if (stored && supportedLocales.includes(stored)) {
-    return stored
-  }
+  const fromUrl = getLocaleFromUrl()
+  if (fromUrl) return fromUrl
 
-  // Detect from browser
+  const stored = localStorage.getItem('locale')
+  if (isLocale(stored)) return stored
+
+  return detectNavigatorLocale()
+}
+
+function detectNavigatorLocale(): Locale {
+  if (typeof window === 'undefined') return defaultLocale
   const browserLang = navigator.language || (navigator as any).userLanguage
-  const lang = browserLang.split('-')[0].toLowerCase()
-
+  const lang = String(browserLang || '')
+    .split('-')[0]
+    .toLowerCase()
   if (lang === 'en') return 'en'
   if (lang === 'fr') return 'fr'
-  
   return defaultLocale
+}
+
+/**
+ * Detect browser language with fallback.
+ * Prefer resolveLocale() for display; this keeps the previous public API.
+ */
+export function detectBrowserLocale(): Locale {
+  return resolveLocale()
 }
 
 /**
@@ -45,7 +75,19 @@ export function setLocale(locale: Locale): void {
  */
 export function getLocale(): Locale {
   if (typeof window === 'undefined') return defaultLocale
-  return detectBrowserLocale()
+  return resolveLocale()
+}
+
+/** Keep `?lang=` in sync with the selector without adding a history entry. */
+export function syncLocaleQueryParam(locale: Locale): void {
+  if (typeof window === 'undefined') return
+  try {
+    const url = new URL(window.location.href)
+    url.searchParams.set('lang', locale)
+    window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`)
+  } catch {
+    // ignore
+  }
 }
 
 /** Parse a WordPress/html lang value (`en`, `en-US`, `fr_FR`) into an app locale. */

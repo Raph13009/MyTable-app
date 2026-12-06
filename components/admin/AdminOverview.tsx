@@ -61,10 +61,11 @@ function StatCard({
 
 export default function AdminOverview({ onNavigate }: { onNavigate: (section: AdminSection) => void }) {
   const overview = useAdminQuery(adminKeys.overview, fetchOverview)
-  const exhausted = useAdminQuery(adminKeys.exhausted, fetchExhausted)
+  const exhausted = useAdminQuery(adminKeys.exhausted, fetchExhausted, { ttl: 15_000 })
 
   const data = overview.data
-  const toReprise = (exhausted.data ?? []).filter((b) => !b.alreadyReassigned)
+  const toReprise = (exhausted.data?.bookings ?? []).filter((b) => !b.alreadyReassigned)
+  const toRepriseCount = exhausted.data?.count ?? toReprise.length
   const pending = data?.statusDistribution.find((s) => s.status === 'pending')?.count ?? 0
 
   return (
@@ -95,9 +96,9 @@ export default function AdminOverview({ onNavigate }: { onNavigate: (section: Ad
             {exhausted.data ? (
               <StatCard
                 label="À reprendre"
-                value={toReprise.length}
-                hint={toReprise.length > 0 ? 'Voir la file de reprise' : 'Rien en attente'}
-                highlight={toReprise.length > 0}
+                value={toRepriseCount}
+                hint={toRepriseCount > 0 ? 'Voir la file de reprise' : 'Rien en attente'}
+                highlight={toRepriseCount > 0}
                 onClick={() => onNavigate('reassign')}
               />
             ) : (
@@ -196,7 +197,7 @@ export default function AdminOverview({ onNavigate }: { onNavigate: (section: Ad
                     <Skeleton key={i} className="h-10 w-full" />
                   ))}
                 </div>
-              ) : toReprise.length === 0 ? (
+              ) : toRepriseCount === 0 ? (
                 <EmptyState icon={<Inbox className="h-5 w-5" />} title="Tout est traité" description="Aucune demande expirée ou refusée à reprendre." />
               ) : (
                 <ul className="divide-y divide-[#EEF1F5]">

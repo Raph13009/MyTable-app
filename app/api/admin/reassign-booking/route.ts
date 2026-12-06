@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { createClient } from '@/lib/supabase/server'
+import { isAlreadyReassignedNotes } from '@/lib/adminReprise'
 import { createReassignBookingsForChefs } from '@/lib/createReassignBookings'
 import { MANUAL_REASSIGN_MAX_CHEFS } from '@/lib/manualReassign'
 
@@ -53,7 +54,7 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    if (typeof (source as any).notes === 'string' && (source as any).notes.includes('[[mt:reassigned:')) {
+    if (isAlreadyReassignedNotes((source as any).notes)) {
       return NextResponse.json(
         { error: 'Cette demande a déjà été reprise' },
         { status: 400 }

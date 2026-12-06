@@ -1,7 +1,14 @@
 /**
  * Booking funnel events for GTM → GA4.
  * Stable English step_name values (not UI translations).
- * Individual = 4 steps · Global = 3 steps · separated via funnel_name + form_type.
+ *
+ * Individual (funnel_name=booking, form_type=individual, funnel_version=4):
+ *   1 service_type → 2 service_details → 3 additional_info (annex) → 4 finalize
+ * Global (funnel_name=global_booking, form_type=global, funnel_version=3):
+ *   1 service_type (URL) → 2 service_details → 3 finalize
+ *
+ * Legacy 5-step names (personal_info / account as separate steps) are retired —
+ * getBookingStepName(5) returns null so old step numbers are never emitted.
  */
 
 import { pushDataLayer, pushDataLayerOnce } from './dataLayer'
@@ -9,7 +16,6 @@ import { pushDataLayer, pushDataLayerOnce } from './dataLayer'
 export const BOOKING_FUNNEL_NAME = 'booking' as const
 export const GLOBAL_BOOKING_FUNNEL_NAME = 'global_booking' as const
 
-/** Tunnel versions — keep historical 5-step Explore readable by never renaming old events. */
 export const INDIVIDUAL_FUNNEL_VERSION = '4'
 export const GLOBAL_FUNNEL_VERSION = '3'
 
@@ -20,7 +26,7 @@ export const BOOKING_STEP_NAMES = {
   4: 'finalize',
 } as const
 
-/** Global: service fixé par l’URL (1) → détails (2) → compte (3). */
+/** Global: service fixed by URL (1) → details (2) → finalize (3). */
 export const GLOBAL_BOOKING_STEP_NAMES = {
   1: 'service_type',
   2: 'service_details',
@@ -48,7 +54,6 @@ const AUTH_FIELDS = new Set([
   'loginPassword',
   'accountEmail',
   'password',
-  'confirmPassword',
 ])
 
 const BUSINESS_RULE_FIELDS = new Set([

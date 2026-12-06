@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect } from 'react'
-import { detectBrowserLocale } from '@/lib/i18n'
+import { resolveLocale } from '@/lib/i18n'
 
 /**
  * Client component to update HTML lang attribute based on detected locale
@@ -10,7 +10,7 @@ import { detectBrowserLocale } from '@/lib/i18n'
 export default function LocaleProvider() {
   useEffect(() => {
     const updateLang = () => {
-      const locale = detectBrowserLocale()
+      const locale = resolveLocale()
       document.documentElement.lang = locale
     }
 

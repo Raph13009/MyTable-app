@@ -31,7 +31,7 @@ type GlobalBookingFormProps = {
 export default function GlobalBookingForm({ serviceSlug }: GlobalBookingFormProps) {
   const copy = GLOBAL_SERVICE_COPY[serviceSlug]
   const serviceType = copy.serviceType
-  const { locale } = useTranslation()
+  const { t, locale } = useTranslation()
   const router = useRouter()
 
   // Step 1 = détails, step 2 = compte (le service est déjà fixé par l’URL)
@@ -75,19 +75,18 @@ export default function GlobalBookingForm({ serviceSlug }: GlobalBookingFormProp
   const isEn = locale === 'en'
   const title = isEn ? copy.titleEn : copy.titleFr
   const subtitle = isEn ? copy.subtitleEn : copy.subtitleFr
-  const eyebrow = isEn ? copy.eyebrowEn : copy.eyebrowFr
   const budgetUnit = isEn ? copy.budgetUnitEn : copy.budgetUnitFr
 
   const steps = useMemo(
     () => [
-      { id: 0, label: isEn ? 'Service' : 'Service', done: true },
-      { id: 1, label: isEn ? 'Details' : 'Détails', done: page > 1 },
-      { id: 2, label: isEn ? 'Account' : 'Compte', done: false },
+      { id: 0, label: t('booking.globalStepService'), done: true },
+      { id: 1, label: t('booking.globalStepDetails'), done: page > 1 },
+      { id: 2, label: t('booking.globalStepFinalize'), done: false },
     ],
-    [isEn, page]
+    [t, page]
   )
 
-  // GTM/GA4 — funnel global 3 étapes (service URL → détails → compte)
+  // GTM/GA4 — global 3 steps: service (URL) → details → finalize
   useEffect(() => {
     trackGlobalBookingFormStarted(funnelMeta)
     trackGlobalBookingStepView({ step_number: 1, ...funnelMeta })
@@ -253,6 +252,7 @@ export default function GlobalBookingForm({ serviceSlug }: GlobalBookingFormProp
           bookingDate: bookingDate || null,
           mealTime: mealTime || null,
           notes,
+          locale,
         }),
       })
       const data = await res.json()
@@ -302,10 +302,7 @@ export default function GlobalBookingForm({ serviceSlug }: GlobalBookingFormProp
           <div className="relative overflow-hidden bg-gradient-to-br from-[#FFF8D6] via-white to-[#F7F7F4] px-6 pb-7 pt-7 sm:px-10 sm:pb-9 sm:pt-9">
             <div className="pointer-events-none absolute -right-16 -top-20 h-56 w-56 rounded-full bg-[#FBCF03]/35 blur-3xl" />
             <div className="pointer-events-none absolute -bottom-24 left-10 h-40 w-40 rounded-full bg-[#FBCF03]/20 blur-3xl" />
-            <p className="relative text-[11px] font-semibold uppercase tracking-[0.16em] text-neutral-500">
-              {eyebrow}
-            </p>
-            <h1 className="relative mt-2 text-3xl font-semibold tracking-tight text-neutral-950 sm:text-4xl">
+            <h1 className="relative text-3xl font-semibold tracking-tight text-neutral-950 sm:text-4xl">
               {title}
             </h1>
             <p className="relative mt-3 max-w-xl text-[15px] leading-relaxed text-neutral-600 sm:text-base">
@@ -376,6 +373,34 @@ export default function GlobalBookingForm({ serviceSlug }: GlobalBookingFormProp
                     <p className="mt-1.5 text-xs text-neutral-500">
                       {isEn ? `Minimum ${minBudget} €` : `Minimum ${minBudget} €`}
                     </p>
+                    {serviceType === 'mise_en_demeure' && (
+                      <div
+                        role="note"
+                        className="mt-2.5 flex gap-2.5 rounded-[12px] border border-[#F0E2A0] border-l-[3px] border-l-[#FBCF03] bg-[#FFF9E6] px-3 py-2.5"
+                      >
+                        <span
+                          className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#FBCF03]/25 text-[#8A7400]"
+                          aria-hidden
+                        >
+                          <svg
+                            className="h-3.5 w-3.5"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="2.2"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                          >
+                            <circle cx="12" cy="12" r="9" />
+                            <path d="M12 10v5" />
+                            <path d="M12 7.5h.01" />
+                          </svg>
+                        </span>
+                        <p className="text-[13px] leading-relaxed text-[#4B5160]">
+                          {t('booking.globalBudgetExcludesFood')}
+                        </p>
+                      </div>
+                    )}
                   </div>
                   <div>
                     <label className="mb-2 block text-sm font-medium text-neutral-800">
@@ -461,17 +486,13 @@ export default function GlobalBookingForm({ serviceSlug }: GlobalBookingFormProp
 
                 <div>
                   <label className="mb-2 block text-sm font-medium text-neutral-800">
-                    {isEn ? 'Note for matching' : 'Note pour le matching'}
+                    {t('booking.chefNoteLabel')}
                   </label>
                   <Textarea
                     value={notes}
                     onChange={(e) => setNotes(e.target.value)}
                     rows={3}
-                    placeholder={
-                      isEn
-                        ? 'Allergies, occasion, preferred style…'
-                        : 'Allergies, occasion, style souhaité…'
-                    }
+                    placeholder={t('booking.chefNotePlaceholder')}
                     className="rounded-xl border-neutral-200 bg-[#FCFCFA]"
                   />
                 </div>
@@ -480,16 +501,11 @@ export default function GlobalBookingForm({ serviceSlug }: GlobalBookingFormProp
 
             {page === 2 && (
               <>
-                <div className="rounded-2xl border border-[#FBCF03]/40 bg-[#FFF8D6]/50 px-4 py-4 sm:px-5">
+                <div className="rounded-2xl border border-[#FBCF03]/40 bg-[#FFF8D6]/50 px-4 py-3.5 sm:px-5">
                   <p className="text-sm font-semibold text-neutral-900">{title}</p>
                   <p className="mt-1 text-sm text-neutral-600">
                     {budget} € · {guestsCount} {isEn ? 'guests' : 'convives'}
                     {city ? ` · ${city}` : ''}
-                  </p>
-                  <p className="mt-2 text-xs text-neutral-500">
-                    {isEn
-                      ? 'No chef name yet — we contact matching chefs for you.'
-                      : 'Pas de chef nommé — nous contactons les profils adaptés.'}
                   </p>
                 </div>
 

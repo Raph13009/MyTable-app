@@ -6,6 +6,7 @@ import { ChefHat, Copy, ExternalLink, Pencil, Plus, Trash2 } from 'lucide-react'
 import { adminKeys, fetchChefs, type AdminChef } from '@/lib/admin/data'
 import { setQueryData, useAdminQuery } from '@/lib/admin/cache'
 import { shortDate } from '@/lib/admin/format'
+import { buildChefMapProfileUrl } from '@/lib/chefPublicUrl'
 import AdminDrawer from './AdminDrawer'
 import {
   Avatar,
@@ -68,12 +69,13 @@ export default function AdminChefs() {
     void refetch() // la fiche a pu être modifiée dans le panneau
   }
 
-  const bookingLink = (chef: AdminChef) => `${window.location.origin}/book/${chef.slug}`
+  /** Public WordPress link → map + profile open (production domain). */
+  const profileLink = (chef: AdminChef) => buildChefMapProfileUrl(chef.slug)
 
   const copyLink = async (chef: AdminChef) => {
     try {
-      await navigator.clipboard.writeText(bookingLink(chef))
-      toast(`Lien de ${chef.name} copié`)
+      await navigator.clipboard.writeText(profileLink(chef))
+      toast(`Lien profil de ${chef.name} copié`)
     } catch {
       toast('Impossible de copier le lien', 'error')
     }
@@ -107,7 +109,7 @@ export default function AdminChefs() {
     <div>
       <PageHeader
         title="Chefs"
-        description="Fiches, menus et liens de réservation."
+        description="Fiches, menus et liens publics vers la carte (profil)."
         actions={
           <Button variant="primary" icon={<Plus className="h-4 w-4" />} onClick={() => openChef()}>
             Ajouter un chef
@@ -163,6 +165,9 @@ export default function AdminChefs() {
                     <div className="min-w-0">
                       <p className="truncate text-sm font-medium text-[#0A2540]">{chef.name}</p>
                       <p className="truncate text-xs text-[#697386]">{chef.email}</p>
+                      <p className="truncate text-[11px] text-[#8792A2]" title={profileLink(chef)}>
+                        /explore?chef={chef.slug}
+                      </p>
                       <p className="truncate text-xs text-[#8792A2] md:hidden">
                         {[chef.city, `${chef.menuCount} menu${chef.menuCount > 1 ? 's' : ''}`].filter(Boolean).join(' · ')}
                       </p>
@@ -177,10 +182,13 @@ export default function AdminChefs() {
                   </span>
                   <span className="hidden text-sm text-[#697386] md:block">{shortDate(chef.created_at)}</span>
                   <div className="flex items-center justify-end gap-0.5" onClick={(e) => e.stopPropagation()}>
-                    <IconButton label="Copier le lien de réservation" onClick={() => void copyLink(chef)}>
+                    <IconButton label="Copier le lien public du profil" onClick={() => void copyLink(chef)}>
                       <Copy className="h-4 w-4" />
                     </IconButton>
-                    <IconButton label="Ouvrir la page de réservation" onClick={() => window.open(bookingLink(chef), '_blank')}>
+                    <IconButton
+                      label="Ouvrir le profil sur la carte"
+                      onClick={() => window.open(profileLink(chef), '_blank', 'noopener,noreferrer')}
+                    >
                       <ExternalLink className="h-4 w-4" />
                     </IconButton>
                     <IconButton label="Modifier" onClick={() => openChef(chef)}>

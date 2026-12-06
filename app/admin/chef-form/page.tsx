@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import { slugifyChefName } from '@/lib/chef-slug'
 import { MAX_CHEF_DISH_PHOTOS } from '@/lib/chefProfile'
+import { buildChefMapProfileUrl } from '@/lib/chefPublicUrl'
 import AvatarCropper from '@/components/admin/AvatarCropper'
 
 interface Menu {
@@ -140,6 +141,8 @@ export default function ChefFormPage() {
     message: '',
     type: 'success',
   })
+  /** Stable public slug from DB when editing; preview from name when creating. */
+  const [savedSlug, setSavedSlug] = useState<string | null>(null)
   const [locationSuggestions, setLocationSuggestions] = useState<LocationSuggestion[]>([])
   const [isLocationDropdownOpen, setIsLocationDropdownOpen] = useState(false)
   const [isLoadingLocationSuggestions, setIsLoadingLocationSuggestions] = useState(false)
@@ -446,6 +449,7 @@ export default function ChefFormPage() {
       if (error) throw error
 
       const chefData = chef as any
+      setSavedSlug(typeof chefData.slug === 'string' ? chefData.slug : null)
       setFormData({
         name: chefData.name || '',
         last_name: chefData.last_name || '',
@@ -829,7 +833,8 @@ export default function ChefFormPage() {
 
     try {
       setIsSaving(true)
-      const slug = slugifyChefName(formData.name)
+      // Keep the stored slug stable on edit so WordPress deep links never break on rename.
+      const slug = isEditing && savedSlug ? savedSlug : slugifyChefName(formData.name)
 
       let profilePictureUrl = currentProfilePicture
       const tempId = chefId || crypto.randomUUID()
@@ -1030,12 +1035,8 @@ export default function ChefFormPage() {
     }
   }
 
-  const publicSlug = formData.name
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/(^-|-$)/g, '')
+  const previewSlug = slugifyChefName(formData.name)
+  const publicSlug = (savedSlug || previewSlug || '').trim() || null
 
   const profilePreviewUrl = pendingProfilePreview || currentProfilePicture
   const allDishPhotos = [
@@ -1088,14 +1089,45 @@ export default function ChefFormPage() {
             </div>
             <p className="text-base font-semibold">{formData.name || 'Chef'}</p>
             <p className="mb-4 text-sm text-[#6B7280]">{formData.email || 'email@exemple.com'}</p>
-            <a
-              href={publicSlug ? `/book/${publicSlug}` : '#'}
-              target="_blank"
-              rel="noreferrer"
-              className={`inline-flex h-10 items-center rounded-[10px] border px-4 text-sm ${publicSlug ? 'border-[#EAEAEA] hover:bg-gray-50' : 'cursor-not-allowed border-[#F0F0F0] text-[#9CA3AF]'}`}
-            >
-              Voir le formulaire
-            </a>
+            <div className="flex w-full flex-col gap-2">
+              {publicSlug ? (
+                <p className="w-full break-all rounded-[10px] bg-[#F6F8FA] px-3 py-2 text-left text-[11px] leading-snug text-[#697386]">
+                  {buildChefMapProfileUrl(publicSlug)}
+                </p>
+              ) : null}
+              <a
+                href={publicSlug ? buildChefMapProfileUrl(publicSlug) : '#'}
+                target="_blank"
+                rel="noreferrer"
+                className={`inline-flex h-10 items-center justify-center rounded-[10px] border px-4 text-sm ${publicSlug ? 'border-[#EAEAEA] hover:bg-gray-50' : 'cursor-not-allowed border-[#F0F0F0] text-[#9CA3AF]'}`}
+              >
+                Ouvrir le profil carte
+              </a>
+              <button
+                type="button"
+                disabled={!publicSlug}
+                onClick={async () => {
+                  if (!publicSlug) return
+                  try {
+                    await navigator.clipboard.writeText(buildChefMapProfileUrl(publicSlug))
+                    showToast('Lien profil copié', 'success')
+                  } catch {
+                    showToast('Impossible de copier le lien', 'error')
+                  }
+                }}
+                className={`inline-flex h-10 items-center justify-center rounded-[10px] border px-4 text-sm ${publicSlug ? 'border-[#EAEAEA] hover:bg-gray-50' : 'cursor-not-allowed border-[#F0F0F0] text-[#9CA3AF]'}`}
+              >
+                Copier le lien
+              </button>
+              <a
+                href={publicSlug ? `/book/${publicSlug}` : '#'}
+                target="_blank"
+                rel="noreferrer"
+                className={`inline-flex h-10 items-center justify-center rounded-[10px] border px-4 text-sm ${publicSlug ? 'border-[#EAEAEA] hover:bg-gray-50' : 'cursor-not-allowed border-[#F0F0F0] text-[#9CA3AF]'}`}
+              >
+                Voir le formulaire
+              </a>
+            </div>
           </div>
 
           <nav className="mt-8 space-y-1">

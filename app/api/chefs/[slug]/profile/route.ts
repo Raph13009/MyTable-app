@@ -16,13 +16,25 @@ export async function GET(_request: Request, context: RouteContext) {
   }
 
   const supabase = createAdminClient()
-  const { data, error } = await (supabase.from('chefs') as any)
-    .select(
-      'id, slug, name, city, profile_picture, primary_dish_photo, dish_photos, cuisine_style, cuisine_style_en, portrait_fr, portrait_en, availability_radius_km, min_guests, max_guests, menus(id, name, name_en, description, description_en, price, details)'
-    )
+  const chefSelectBase =
+    'id, slug, name, city, profile_picture, primary_dish_photo, dish_photos, cuisine_style, cuisine_style_en, portrait_fr, portrait_en, availability_radius_km, min_guests, max_guests'
+  const menusSelectFull = 'menus(id, name, name_en, description, description_en, price, details)'
+  const menusSelectLegacy = 'menus(id, name, description, price)'
+
+  let { data, error } = await (supabase.from('chefs') as any)
+    .select(`${chefSelectBase}, ${menusSelectFull}`)
     .eq('slug', slug)
     .eq('is_publicly_visible', true)
     .maybeSingle()
+
+  // Hosted DB may not have migration 036 yet — fall back to legacy menu columns.
+  if (error && /details|name_en|description_en/i.test(error.message || '')) {
+    ;({ data, error } = await (supabase.from('chefs') as any)
+      .select(`${chefSelectBase}, ${menusSelectLegacy}`)
+      .eq('slug', slug)
+      .eq('is_publicly_visible', true)
+      .maybeSingle())
+  }
 
   if (error) {
     console.error('[chef-profile] Failed to load chef:', error.message)

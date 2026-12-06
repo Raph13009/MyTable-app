@@ -12,6 +12,7 @@ import {
   withManualReassignMarker,
   stripManualReassignMarker,
 } from '@/lib/manualReassign'
+import { stripGlobalMarker } from '@/lib/globalBooking'
 
 type AdminClient = SupabaseClient<Database>
 
@@ -28,6 +29,7 @@ export async function createReassignBookingsForChefs(
   if (chefs.length === 0) return { groupId: null, bookingIds: [] }
 
   const now = new Date()
+  // Preserve client locale marker from the source request when present.
   const notes = withManualReassignMarker(
     `Reprise admin depuis ${sourceBooking.id}\n${sourceBooking.notes || ''}`
   )
@@ -162,7 +164,7 @@ export async function createReassignBookingsForChefs(
       postalCode: sourceBooking.postal_code,
       guestsCount: sourceBooking.guests_count,
       childrenCount: sourceBooking.children_count || 0,
-      notes: stripManualReassignMarker(notes).replace(MANUAL_REASSIGN_MARKER, ''),
+      notes: stripGlobalMarker(stripManualReassignMarker(notes)),
       budgetPerPerson: sourceBooking.budget,
       estimatedTotalPrice: sourceBooking.total_price || sourceBooking.budget,
       bookingDate: sourceBooking.booking_date

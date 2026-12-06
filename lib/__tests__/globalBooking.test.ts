@@ -6,6 +6,9 @@ import {
   selectTopGlobalChefs,
   validateGlobalBudget,
   withGlobalMarker,
+  withLocaleMarker,
+  getLocaleFromBookingNotes,
+  stripGlobalMarker,
   isGlobalBookingNotes,
   GLOBAL_BUDGET_FLOOR_EUR,
 } from '../globalBooking'
@@ -81,6 +84,13 @@ describe('globalBooking', () => {
   it('marks global notes', () => {
     const n = withGlobalMarker('hello')
     assert.equal(isGlobalBookingNotes(n), true)
+  })
+
+  it('stores and reads locale marker for emails', () => {
+    const marked = withLocaleMarker('hello', 'en')
+    assert.equal(getLocaleFromBookingNotes(marked), 'en')
+    assert.equal(stripGlobalMarker(marked), 'hello')
+    assert.equal(getLocaleFromBookingNotes(null), 'fr')
   })
 
   it('scores guests fit', () => {

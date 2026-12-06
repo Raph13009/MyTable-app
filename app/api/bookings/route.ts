@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { createClient } from '@/lib/supabase/server'
 import { generateDecisionToken, hashToken, getBaseUrl, sanitizeBookingNotes } from '@/lib/utils'
+import { withLocaleMarker, stripGlobalMarker } from '@/lib/globalBooking'
 import { insertBookingNotesAsFirstMessage } from '@/lib/bookingConversation'
 import { ensureConversationParticipants } from '@/lib/ensureParticipants'
 import { sendEmail, emailTemplates, emailSubjects } from '@/lib/email'
@@ -111,7 +112,9 @@ export async function POST(request: NextRequest) {
 
     // Email comes from the authenticated session only (never trust body email alone)
     const email = auth.email
-    const sanitizedNotes = sanitizeBookingNotes(notes)
+    const requestLocale = body.locale === 'en' ? 'en' : 'fr'
+    const sanitizedNotes = withLocaleMarker(sanitizeBookingNotes(notes), requestLocale)
+    const notesForChat = stripGlobalMarker(sanitizedNotes) || null
     const addrNorm = normalizeBookingAddressForDb({
       city: cityRaw,
       postalCode: postalCodeRaw,
@@ -736,7 +739,7 @@ export async function POST(request: NextRequest) {
     console.log('[bookings] ✅ Participants ensured:', participants.length)
     console.log('[bookings] ========== PARTICIPANTS CREATION DONE ==========')
 
-    await insertBookingNotesAsFirstMessage(supabase, conversationId, email, sanitizedNotes)
+    await insertBookingNotesAsFirstMessage(supabase, conversationId, email, notesForChat)
 
     // Générer les tokens pour accept/refuse
     const acceptToken = generateDecisionToken()
@@ -790,7 +793,7 @@ export async function POST(request: NextRequest) {
       childrenCount: parseInt(childrenCount) || 0,
       hasAllergies,
       allergiesDetails: allergiesDetails || '',
-      notes: sanitizedNotes || '',
+      notes: notesForChat || '',
     }
 
     // Flexibilité de date (repas_domicile / cours_cuisine) pour l'email chef
