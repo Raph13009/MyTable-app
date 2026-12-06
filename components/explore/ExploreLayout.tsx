@@ -123,6 +123,16 @@ export function ExploreLayout({
     }
   }, [])
 
+  const cardRefs = useRef<Record<string, HTMLElement | null>>({})
+  const mobileSheetScrollRef = useRef<HTMLDivElement | null>(null)
+  const desktopListScrollRef = useRef<HTMLDivElement | null>(null)
+  const sheetDragRef = useRef<{ startY: number; startTranslate: number; hasMoved: boolean } | null>(null)
+  const [mobileSheetSnap, setMobileSheetSnap] = useState<'bottom' | 'mid' | 'full'>('bottom')
+  const [mobileSheetDragTranslate, setMobileSheetDragTranslate] = useState<number | null>(null)
+  const [profileChefId, setProfileChefId] = useState<string | null>(null)
+  const [eventBrief, setEventBrief] = useState<ExploreEventBrief | null>(null)
+  const [showEventBriefModal, setShowEventBriefModal] = useState(false)
+
   // GA4: active time on the interactive map (visible tab + map mode + brief closed).
   const mapDwellAccumRef = useRef(0)
   const mapDwellSegmentStartRef = useRef<number | null>(null)
@@ -186,15 +196,6 @@ export function ExploreLayout({
     }
   }, [])
 
-  const cardRefs = useRef<Record<string, HTMLElement | null>>({})
-  const mobileSheetScrollRef = useRef<HTMLDivElement | null>(null)
-  const desktopListScrollRef = useRef<HTMLDivElement | null>(null)
-  const sheetDragRef = useRef<{ startY: number; startTranslate: number; hasMoved: boolean } | null>(null)
-  const [mobileSheetSnap, setMobileSheetSnap] = useState<'bottom' | 'mid' | 'full'>('bottom')
-  const [mobileSheetDragTranslate, setMobileSheetDragTranslate] = useState<number | null>(null)
-  const [profileChefId, setProfileChefId] = useState<string | null>(null)
-  const [eventBrief, setEventBrief] = useState<ExploreEventBrief | null>(null)
-  const [showEventBriefModal, setShowEventBriefModal] = useState(false)
   const selectedChefId = pinnedChefId ?? hoveredChefId
   const profileChef = useMemo(
     () => (profileChefId ? chefs.find((chef) => chef.id === profileChefId) || null : null),
