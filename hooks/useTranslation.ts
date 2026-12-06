@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useEffect, useMemo } from 'react'
-import { detectBrowserLocale, setLocale, type Locale } from '@/lib/i18n'
+import { resolveLocale, syncLocaleQueryParam, type Locale } from '@/lib/i18n'
 import frMessages from '@/messages/fr.json'
 import enMessages from '@/messages/en.json'
 
@@ -20,25 +20,27 @@ const messages: Record<Locale, Messages> = {
 export function useTranslation() {
   const [locale, setLocaleState] = useState<Locale>('fr')
 
-  // Sync with localStorage changes (from other tabs) and custom events (same tab)
+  // Sync with URL/localStorage changes (other tabs) and custom events (same tab)
   useEffect(() => {
     const handleLocaleChange = () => {
-      const newLocale = detectBrowserLocale()
+      const newLocale = resolveLocale()
       setLocaleState(newLocale)
+      if (typeof document !== 'undefined') {
+        document.documentElement.lang = newLocale
+      }
     }
 
     // Ensure client locale is applied after hydration to avoid SSR/client mismatch.
     handleLocaleChange()
 
-    // Écouter les changements de localStorage (autres onglets)
     window.addEventListener('storage', handleLocaleChange)
-    
-    // Écouter les changements via custom event (même onglet)
     window.addEventListener('localechange', handleLocaleChange)
+    window.addEventListener('popstate', handleLocaleChange)
 
     return () => {
       window.removeEventListener('storage', handleLocaleChange)
       window.removeEventListener('localechange', handleLocaleChange)
+      window.removeEventListener('popstate', handleLocaleChange)
     }
   }, [])
 
@@ -75,17 +77,14 @@ export function useTranslation() {
   }, [locale])
 
   const changeLocale = (newLocale: Locale) => {
-    // Sauvegarder dans localStorage
     if (typeof window !== 'undefined') {
       localStorage.setItem('locale', newLocale)
-    }
-    // Mettre à jour le state immédiatement (sans recharger la page)
-    setLocaleState(newLocale)
-    // Mettre à jour l'attribut lang du HTML
-    if (typeof window !== 'undefined') {
+      syncLocaleQueryParam(newLocale)
       document.documentElement.lang = newLocale
-      // Déclencher un custom event pour notifier les autres composants
+      setLocaleState(newLocale)
       window.dispatchEvent(new Event('localechange'))
+    } else {
+      setLocaleState(newLocale)
     }
   }
 

@@ -69,7 +69,7 @@ export function AnnexChefCard({
         <div className="absolute inset-0 bg-neutral-200" />
       )}
 
-      <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/75 via-black/20 to-black/10" />
+      <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/85 via-black/35 to-black/10" />
 
       <div className="absolute left-3 top-3 h-11 w-11 overflow-hidden rounded-full border-2 border-white bg-white/90 shadow-[0_4px_12px_rgba(0,0,0,0.25)]">
         {portrait ? (
@@ -93,13 +93,18 @@ export function AnnexChefCard({
         </div>
       )}
 
-      <div className="absolute inset-x-0 bottom-0 px-3.5 pb-3.5 pt-10">
-        <p className="truncate text-[15px] font-semibold leading-tight text-white drop-shadow-sm sm:text-[16px]">
+      <div className="absolute inset-x-0 bottom-0 px-3.5 pb-3.5 pt-12">
+        <p className="truncate text-[15px] font-semibold leading-tight text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.55)] sm:text-[16px]">
           {displayName}
         </p>
-        <p className="mt-1 truncate text-[12px] font-medium text-[#FBCF03] sm:text-[13px]">
+        <p className="mt-1 truncate text-[12px] font-medium text-[#FBCF03] drop-shadow-[0_1px_2px_rgba(0,0,0,0.45)] sm:text-[13px]">
           {cuisine || t('booking.annexCuisineFallback')}
         </p>
+        {typeof chef.min_guests === 'number' && chef.min_guests > 0 && (
+          <p className="mt-1 truncate text-[11px] font-medium text-white/90 drop-shadow-[0_1px_2px_rgba(0,0,0,0.5)] sm:text-[12px]">
+            {t('booking.annexFromGuests', { count: chef.min_guests })}
+          </p>
+        )}
       </div>
     </button>
   )

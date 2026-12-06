@@ -9,8 +9,9 @@ import { formatDateForDisplay } from '@/lib/dateUtils'
 import { notifyChefFallbackBookingWhatsApp } from '@/lib/whatsapp'
 import { getBackupResponseTimeoutAt } from '@/lib/fallbackBookings'
 import {
-  GLOBAL_BOOKING_MARKER,
+  stripGlobalMarker,
   withGlobalMarker,
+  withLocaleMarker,
   type GlobalServiceType,
 } from '@/lib/globalBooking'
 
@@ -62,7 +63,7 @@ export async function createGlobalBookingsForChefs(
   }
 
   const now = new Date()
-  const notes = withGlobalMarker(payload.notes)
+  const notes = withGlobalMarker(withLocaleMarker(payload.notes, payload.locale))
   const baseUrl = getBaseUrl()
   const bookingIds: string[] = []
   let groupId: string | null = null
@@ -157,7 +158,7 @@ export async function createGlobalBookingsForChefs(
       supabase,
       conversation.id,
       clientEmail,
-      sanitizeBookingNotes(notes.replace(GLOBAL_BOOKING_MARKER, '').trim() || notes)
+      sanitizeBookingNotes(stripGlobalMarker(notes) || null)
     )
 
     const acceptToken = generateDecisionToken()
@@ -263,5 +264,5 @@ export async function createGlobalBookingsForChefs(
 }
 
 function stripForChef(notes: string): string {
-  return notes.replace(GLOBAL_BOOKING_MARKER, '').trim()
+  return stripGlobalMarker(notes)
 }

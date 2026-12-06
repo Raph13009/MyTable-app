@@ -1,13 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { verifyToken, getBaseUrl } from '@/lib/utils'
-import { sendEmail, emailTemplates, emailSubjects } from '@/lib/email'
 import {
   dispatchFallbackToAllBackupChefs,
   resolveFallbackAcceptClaim,
   shouldNotifyClientOfFallbackExhaustion,
 } from '@/lib/fallbackBookings'
 import { sendBookingRefusedClientEmail } from '@/lib/sendBookingRefusedClientEmail'
+import { sendBookingAcceptedClientEmail } from '@/lib/bookingAcceptedEmail'
 
 
 export const dynamic = 'force-dynamic'
@@ -188,62 +188,22 @@ export async function GET(request: NextRequest) {
       }
       const chatUrl = `${baseUrl}/chat/${conversationId}`
 
-      // Récupérer les infos du chef (+ médias pour mail #33)
-      const { data: chef } = await supabase
-        .from('chefs')
-        .select('email, name, profile_picture, portrait_fr, portrait_en, dish_photos')
-        .eq('id', bookingRequest.chef_id)
-        .single()
-
       console.log('[decision] ========== ACCEPT ACTION ==========')
       console.log('[decision] Booking request ID:', bookingRequest.id)
-      console.log('[decision] Chef found:', chef ? 'YES' : 'NO')
-      if (chef) {
-        console.log('[decision] Chef email:', (chef as any).email)
-        console.log('[decision] Chef name:', (chef as any).name)
-      }
-
-      const chefFullName = chef ? (chef as any).name : 'Chef'
-      const chefNameParts = chefFullName.split(' ')
-      const chefFirstName = chefNameParts[0] || chefFullName
-      const chefLastName = chefNameParts.slice(1).join(' ') || ''
-      const dishPhotos = Array.isArray((chef as any)?.dish_photos)
-        ? ((chef as any).dish_photos as string[])
-        : []
 
       try {
-        const { isManualReassignNotes } = await import('@/lib/manualReassign')
-        const isManual = isManualReassignNotes(bookingRequest.notes)
-        await sendEmail({
-          to: bookingRequest.email,
-          subject: isManual
-            ? emailSubjects.bookingManualMatchToClient
-            : emailSubjects.bookingAcceptedToClient,
-          html: emailTemplates.bookingAcceptedToClient(
-            bookingRequest.first_name || '',
-            chefFirstName,
-            chefLastName,
-            chatUrl,
-            baseUrl,
-            {
-              profilePicture: (chef as any)?.profile_picture || null,
-              portraitUrl: (chef as any)?.portrait_fr || (chef as any)?.portrait_en || null,
-              galleryUrls: dishPhotos,
-              variant: isManual ? 'manual' : 'accept',
-            }
-          ),
-        })
+        await sendBookingAcceptedClientEmail(
+          supabase as any,
+          bookingRequest as any,
+          chatUrl,
+          baseUrl
+        )
         console.log('[decision] ✅ Email sent to client')
       } catch (error) {
         console.error('[decision] ❌ Error sending email to client:', error)
       }
 
-      // Rediriger le chef vers la page de confirmation
-      if (chef) {
-        return NextResponse.redirect(new URL('/booking-accepted?chef=true', request.url))
-      }
-
-      return NextResponse.redirect(new URL('/booking-accepted', request.url))
+      return NextResponse.redirect(new URL('/booking-accepted?chef=true', request.url))
     }
 
     const errorUrl = new URL('/?error=unknown', request.url)

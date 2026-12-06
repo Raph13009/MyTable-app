@@ -4,8 +4,8 @@ import {
   resolveFallbackAcceptClaim,
   shouldNotifyClientOfFallbackExhaustion,
 } from '@/lib/fallbackBookings'
-import { sendEmail, emailTemplates, emailSubjects } from '@/lib/email'
 import { sendBookingRefusedClientEmail } from '@/lib/sendBookingRefusedClientEmail'
+import { sendBookingAcceptedClientEmail } from '@/lib/bookingAcceptedEmail'
 import { getBaseUrl } from '@/lib/utils'
 
 type AdminClient = SupabaseClient
@@ -142,42 +142,8 @@ export async function processBookingDecision(
   const conversationId = updatedBooking.conversation_id
   const chatUrl = conversationId ? `${baseUrl}/chat/${conversationId}` : baseUrl
 
-  const { data: chef } = await supabase
-    .from('chefs')
-    .select('email, name, profile_picture, portrait_fr, portrait_en, dish_photos')
-    .eq('id', booking.chef_id)
-    .single()
-
-  const chefFullName = chef ? (chef as any).name : 'Chef'
-  const chefNameParts = chefFullName.split(' ')
-  const chefFirstName = chefNameParts[0] || chefFullName
-  const chefLastName = chefNameParts.slice(1).join(' ') || ''
-  const dishPhotos = Array.isArray((chef as any)?.dish_photos)
-    ? ((chef as any).dish_photos as string[])
-    : []
-
   try {
-    const { isManualReassignNotes } = await import('@/lib/manualReassign')
-    const isManual = isManualReassignNotes(booking.notes)
-    await sendEmail({
-      to: booking.email,
-      subject: isManual
-        ? emailSubjects.bookingManualMatchToClient
-        : emailSubjects.bookingAcceptedToClient,
-      html: emailTemplates.bookingAcceptedToClient(
-        booking.first_name || '',
-        chefFirstName,
-        chefLastName,
-        chatUrl,
-        baseUrl,
-        {
-          profilePicture: (chef as any)?.profile_picture || null,
-          portraitUrl: (chef as any)?.portrait_fr || (chef as any)?.portrait_en || null,
-          galleryUrls: dishPhotos,
-          variant: isManual ? 'manual' : 'accept',
-        }
-      ),
-    })
+    await sendBookingAcceptedClientEmail(supabase, booking, chatUrl, baseUrl)
   } catch (emailError) {
     console.error('[bookingDecision] Error sending accept email to client:', emailError)
   }

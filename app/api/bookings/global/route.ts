@@ -190,6 +190,7 @@ export async function POST(request: NextRequest) {
         selectedDates: Array.isArray(body.selectedDates) ? body.selectedDates : null,
         mealOptions: body.mealOptions || null,
         notes: body.notes || null,
+        locale: body.locale === 'en' ? 'en' : 'fr',
       },
       top.map((c) => ({
         id: c.id,

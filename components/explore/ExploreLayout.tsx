@@ -35,6 +35,8 @@ interface ExploreLayoutProps {
   initialRegionBBox?: RegionBBox | null
   focusedRegionSlug?: string | null
   initialLocation?: ExploreLocationSelection | null
+  /** Deep link from WordPress / admin: open this chef's in-map profile on load. */
+  initialChefSlug?: string | null
   /** Version embeddée : pas de header avec logo, barre de recherche compacte + bouton translate à droite */
   embedded?: boolean
 }
@@ -71,6 +73,7 @@ export function ExploreLayout({
   initialRegionBBox = null,
   focusedRegionSlug: initialFocusedRegionSlug = null,
   initialLocation = null,
+  initialChefSlug = null,
   embedded = false,
 }: ExploreLayoutProps) {
   const router = useRouter()
@@ -143,6 +146,8 @@ export function ExploreLayout({
   }, [initialFocusedRegionSlug, initialLocation])
 
   useEffect(() => {
+    // Deep-linked chef profile: skip the welcome brief so the drawer opens immediately.
+    if (initialChefSlug) return
     const stored = readExploreEventBriefFromSession()
     if (stored) {
       setEventBrief(stored)
@@ -151,7 +156,7 @@ export function ExploreLayout({
     if (!wasExploreEventBriefDismissed()) {
       setShowEventBriefModal(true)
     }
-  }, [])
+  }, [initialChefSlug])
 
   const openChefProfile = useCallback((chef: ExploreChef) => {
     setPinnedChefId(chef.id)
@@ -159,6 +164,29 @@ export function ExploreLayout({
     setProfileChefId(chef.id)
     prefetchChefProfile(chef.slug)
   }, [])
+
+  const openedInitialChefRef = useRef(false)
+  useEffect(() => {
+    if (openedInitialChefRef.current) return
+    const needle = (initialChefSlug || '').trim().toLowerCase()
+    if (!needle || chefs.length === 0) return
+    const chef = chefs.find((c) => c.slug.toLowerCase() === needle)
+    if (!chef) return
+    openedInitialChefRef.current = true
+    openChefProfile(chef)
+    if (typeof chef.latitude === 'number' && typeof chef.longitude === 'number') {
+      setSearchViewport({
+        key: `chef-deep-link-${chef.id}`,
+        center: [chef.longitude, chef.latitude],
+        zoom: 10,
+        bbox: null,
+      })
+      setActiveSearch(null)
+      setFocusedRegionSlug(null)
+    }
+    setShowEventBriefModal(false)
+    trackEvent('chef_profile_opened', { chef_slug: chef.slug, source: 'deep_link' })
+  }, [initialChefSlug, chefs, openChefProfile])
 
   const handleViewProfile = useCallback(
     (chef: ExploreChef) => {

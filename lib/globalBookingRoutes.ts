@@ -35,8 +35,6 @@ export type GlobalServiceCopy = {
   titleEn: string
   subtitleFr: string
   subtitleEn: string
-  eyebrowFr: string
-  eyebrowEn: string
 }
 
 export const GLOBAL_SERVICE_COPY: Record<GlobalServiceSlug, GlobalServiceCopy> = {
@@ -50,8 +48,6 @@ export const GLOBAL_SERVICE_COPY: Record<GlobalServiceSlug, GlobalServiceCopy> =
     titleEn: 'Home dining',
     subtitleFr: 'Un chef vient cuisiner chez vous. Nous trouvons jusqu’à 3 profils adaptés à votre budget.',
     subtitleEn: 'A chef cooks at your place. We match up to 3 profiles to your budget.',
-    eyebrowFr: 'Demande sans chef nommé',
-    eyebrowEn: 'Request without a named chef',
   },
   'cours-cuisine': {
     slug: 'cours-cuisine',
@@ -63,8 +59,6 @@ export const GLOBAL_SERVICE_COPY: Record<GlobalServiceSlug, GlobalServiceCopy> =
     titleEn: 'Cooking class',
     subtitleFr: 'Apprenez avec un chef chez vous. Nous contactons les meilleurs matchs près de chez vous.',
     subtitleEn: 'Learn with a chef at home. We contact the best matches near you.',
-    eyebrowFr: 'Demande sans chef nommé',
-    eyebrowEn: 'Request without a named chef',
   },
   'chef-a-demeure': {
     slug: 'chef-a-demeure',
@@ -76,7 +70,5 @@ export const GLOBAL_SERVICE_COPY: Record<GlobalServiceSlug, GlobalServiceCopy> =
     titleEn: 'Private chef',
     subtitleFr: 'Un chef pour plusieurs jours. Décrivez votre séjour — nous faisons le matching.',
     subtitleEn: 'A chef for several days. Describe your stay — we handle the matching.',
-    eyebrowFr: 'Demande sans chef nommé',
-    eyebrowEn: 'Request without a named chef',
   },
 }

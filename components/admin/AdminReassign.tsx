@@ -24,14 +24,15 @@ const MAX_CHEFS = 2
 
 export default function AdminReassign() {
   const toast = useToast()
-  const bookingsQuery = useAdminQuery(adminKeys.exhausted, fetchExhausted)
+  const bookingsQuery = useAdminQuery(adminKeys.exhausted, fetchExhausted, { ttl: 15_000 })
   const chefsQuery = useAdminQuery(adminKeys.chefs, fetchChefs)
   const [selectedBookingId, setSelectedBookingId] = useState<string | null>(null)
   const [selectedChefIds, setSelectedChefIds] = useState<string[]>([])
   const [chefSearch, setChefSearch] = useState('')
   const [submitting, setSubmitting] = useState(false)
 
-  const bookings = bookingsQuery.data ?? []
+  const bookings = bookingsQuery.data?.bookings ?? []
+  const openCount = bookingsQuery.data?.count ?? bookings.filter((b) => !b.alreadyReassigned).length
   const selectedBooking = bookings.find((b) => b.id === selectedBookingId) ?? null
 
   const chefs = useMemo(() => {
@@ -84,7 +85,7 @@ export default function AdminReassign() {
 
       <div className="grid gap-4 lg:grid-cols-5">
         <Card className="overflow-hidden lg:col-span-3">
-          <SectionTitle aside={<span className="text-xs text-[#8792A2]">{bookings.length} demande(s)</span>}>
+          <SectionTitle aside={<span className="text-xs text-[#8792A2]">{openCount} demande(s)</span>}>
             File à reprendre
           </SectionTitle>
           {bookingsQuery.loading ? (

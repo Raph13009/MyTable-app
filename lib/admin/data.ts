@@ -60,6 +60,12 @@ export type ExhaustedBooking = {
   updated_at: string
 }
 
+export type ExhaustedPayload = {
+  bookings: ExhaustedBooking[]
+  /** Total open reprise items (not capped by the list page size). */
+  count: number
+}
+
 export type OverviewData = {
   generatedAt: string
   period: string
@@ -143,9 +149,14 @@ export function fetchConversationsPage(
   return getJson<ConversationsPage>(`/api/admin/conversations?${params}`)
 }
 
-export async function fetchExhausted(): Promise<ExhaustedBooking[]> {
-  const data = await getJson<{ bookings: ExhaustedBooking[] }>('/api/admin/exhausted-bookings')
-  return data.bookings || []
+export async function fetchExhausted(): Promise<ExhaustedPayload> {
+  const data = await getJson<ExhaustedPayload>('/api/admin/exhausted-bookings')
+  const bookings = data.bookings || []
+  const count =
+    typeof data.count === 'number' && Number.isFinite(data.count)
+      ? data.count
+      : bookings.filter((b) => !b.alreadyReassigned).length
+  return { bookings, count }
 }
 
 export function fetchAnalytics(period: string, start?: string, end?: string): Promise<OverviewData> {

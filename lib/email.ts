@@ -4,7 +4,7 @@ import { getBudgetGlobalLabel, getValidationMessage, getBookingValidatedToChefSu
 
 // Resend : tous les emails transactionnels (notifications, confirmations).
 // L'authentification utilise email+mot de passe via /login.
-const resend = new Resend(process.env.RESEND_API_KEY)
+const resend = new Resend(process.env.RESEND_API_KEY || 're_test_dummy')
 
 export interface EmailOptions {
   to: string
@@ -89,9 +89,10 @@ interface EmailLayoutOptions {
     variant?: 'primary' | 'secondary' | 'yellow'
   }
   baseUrl?: string
+  lang?: 'fr' | 'en'
 }
 
-export function emailLayout({ title, content, cta, baseUrl }: EmailLayoutOptions): string {
+export function emailLayout({ title, content, cta, baseUrl, lang = 'fr' }: EmailLayoutOptions): string {
   const appUrl = getBaseUrl(baseUrl)
   const logoBannerUrl = `${appUrl}/logo-banner.jpeg`
   const logoCercleUrl = `${appUrl}/logo-cercle.png`
@@ -106,7 +107,7 @@ export function emailLayout({ title, content, cta, baseUrl }: EmailLayoutOptions
 
   return `
     <!DOCTYPE html>
-    <html lang="fr">
+    <html lang="${lang === 'en' ? 'en' : 'fr'}">
       <head>
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -745,77 +746,44 @@ export const emailTemplates = {
   },
 
   /**
-   * #33 / PDF p.34 — acceptation chef (profil partiel OK : sections omises si absentes).
-   * variant 'manual' → trame reprise p.29.
+   * Acceptation chef → client.
+   * - simple : demande personnelle (sans profil)
+   * - accept : demande globale (portrait texte + galerie)
+   * - manual : reprise admin
+   * Voir `lib/bookingAcceptedEmail.ts`.
    */
   bookingAcceptedToClient: (
     clientFirstName: string,
     chefFirstName: string,
-    _chefLastName: string,
+    chefLastName: string,
     chatUrl: string,
     baseUrl?: string,
     profile?: {
       profilePicture?: string | null
+      /** @deprecated use portraitText — was wrongly treated as image URL */
       portraitUrl?: string | null
+      portraitText?: string | null
       galleryUrls?: string[] | null
-      variant?: 'accept' | 'manual'
+      variant?: 'simple' | 'accept' | 'manual'
+      locale?: 'fr' | 'en'
     }
   ) => {
-    const loginNext = chatUrl || `${getBaseUrl(baseUrl)}/`
-    const loginUrl = `${getBaseUrl(baseUrl)}/login?next=${encodeURIComponent(
-      loginNext.startsWith('http') ? new URL(loginNext).pathname + new URL(loginNext).search : loginNext
-    )}`
-    const variant = profile?.variant || 'accept'
-    const avatar = profile?.profilePicture?.trim()
-    const portrait = profile?.portraitUrl?.trim()
-    const gallery = (profile?.galleryUrls || []).filter((u) => typeof u === 'string' && u.trim()).slice(0, 4)
-
-    const avatarHtml = avatar
-      ? `<div style="text-align:center;margin:16px 0;"><img src="${escapeHtml(avatar)}" alt="" width="96" height="96" style="border-radius:48px;object-fit:cover;display:inline-block;" /></div>`
-      : ''
-    const portraitHtml = portrait
-      ? `<p style="margin:12px 0 6px;font-weight:600;">Portrait de ${escapeHtml(chefFirstName)}</p>
-         <div style="margin:0 0 16px;"><img src="${escapeHtml(portrait)}" alt="" style="max-width:100%;border-radius:8px;display:block;" /></div>`
-      : ''
-    const galleryHtml =
-      gallery.length > 0
-        ? `<div style="margin:12px 0 20px;">${gallery
-            .map(
-              (url) =>
-                `<img src="${escapeHtml(url)}" alt="" width="140" height="105" style="object-fit:cover;border-radius:6px;margin:4px;display:inline-block;" />`
-            )
-            .join('')}</div>`
-        : ''
-
-    const intro =
-      variant === 'manual'
-        ? `<p>Bonne nouvelle ! Nous avons trouvé un chef pour votre événement : Chef <strong>${escapeHtml(chefFirstName)}</strong> !</p>
-           <p>Il a bien pris connaissance de votre demande et est dès à présent disponible pour échanger avec vous.</p>`
-        : `<p>Bonne nouvelle ! Chef <strong>${escapeHtml(chefFirstName)}</strong> est disponible pour vous accompagner sur votre événement à venir !</p>`
-
-    const content = `
-      <p>Bonjour ${escapeHtml(clientFirstName)},</p>
-      ${intro}
-      ${avatarHtml}
-      ${portraitHtml}
-      ${galleryHtml}
-      <p>Le chef a pris connaissance de votre demande et se tient à votre disposition pour échanger avec vous. Vous pouvez dès maintenant lui écrire directement via notre messagerie sécurisée afin de discuter du menu, de vos envies et de tous les détails de votre événement.</p>
-      <p>Nous avons hâte de vous aider à concrétiser ce moment !<br/>À très bientôt,</p>
-      <p style="margin-top:8px;font-size:13px;color:#666;font-style:italic;">L'équipe MyTable</p>
-    `
-    return emailLayout({
-      title:
-        variant === 'manual'
-          ? 'Bonne nouvelle, nous avons trouvé votre chef !'
-          : 'Un chef est disponible pour votre événement !',
-      content,
-      cta: {
-        text: 'Échanger avec le chef',
-        url: loginUrl,
-        variant: 'yellow',
-      },
+    // Lazy require avoids circular import with bookingAcceptedEmail → email
+    const { buildBookingAcceptedToClientHtml } = require('./bookingAcceptedEmail') as typeof import('./bookingAcceptedEmail')
+    return buildBookingAcceptedToClientHtml(
+      clientFirstName,
+      chefFirstName,
+      chefLastName,
+      chatUrl,
       baseUrl,
-    })
+      {
+        profilePicture: profile?.profilePicture,
+        portraitText: profile?.portraitText ?? profile?.portraitUrl ?? null,
+        galleryUrls: profile?.galleryUrls,
+        variant: profile?.variant,
+        locale: profile?.locale,
+      }
+    )
   },
 
   bookingAcceptedToChef: (chefName: string, confirmationUrl: string, baseUrl?: string) => {
