@@ -97,8 +97,11 @@ export interface Database {
           id: string
           chef_id: string
           name: string
+          name_en: string | null
           description: string | null
+          description_en: string | null
           price: number | null
+          details: import('@/lib/menuDetails').MenuDetailCategory[] | null
           created_at: string
           updated_at: string
         }
@@ -106,8 +109,11 @@ export interface Database {
           id?: string
           chef_id: string
           name: string
+          name_en?: string | null
           description?: string | null
+          description_en?: string | null
           price?: number | null
+          details?: import('@/lib/menuDetails').MenuDetailCategory[] | null
           created_at?: string
           updated_at?: string
         }
@@ -115,8 +121,11 @@ export interface Database {
           id?: string
           chef_id?: string
           name?: string
+          name_en?: string | null
           description?: string | null
+          description_en?: string | null
           price?: number | null
+          details?: import('@/lib/menuDetails').MenuDetailCategory[] | null
           created_at?: string
           updated_at?: string
         }

@@ -1,3 +1,5 @@
+import type { MenuDetailCategory } from '@/lib/menuDetails'
+
 export const MAX_CHEF_DISH_PHOTOS = 12
 
 /** Lean map/list payload — no portraits, galleries, or menu descriptions. */
@@ -7,8 +9,11 @@ export const EXPLORE_CHEFS_SELECT =
 export type ChefProfileMenu = {
   id: string
   name: string
+  nameEn: string | null
   description: string | null
+  descriptionEn: string | null
   price: number | null
+  details: MenuDetailCategory[] | null
 }
 
 export type ChefProfilePayload = {

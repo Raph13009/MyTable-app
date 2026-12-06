@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { ChefProfileMenu, ChefProfilePayload, MAX_CHEF_DISH_PHOTOS } from '@/lib/chefProfile'
+import { normalizeMenuDetails } from '@/lib/menuDetails'
 
 export const dynamic = 'force-dynamic'
 
@@ -17,7 +18,7 @@ export async function GET(_request: Request, context: RouteContext) {
   const supabase = createAdminClient()
   const { data, error } = await (supabase.from('chefs') as any)
     .select(
-      'id, slug, name, city, profile_picture, primary_dish_photo, dish_photos, cuisine_style, cuisine_style_en, portrait_fr, portrait_en, availability_radius_km, min_guests, max_guests, menus(id, name, description, price)'
+      'id, slug, name, city, profile_picture, primary_dish_photo, dish_photos, cuisine_style, cuisine_style_en, portrait_fr, portrait_en, availability_radius_km, min_guests, max_guests, menus(id, name, name_en, description, description_en, price, details)'
     )
     .eq('slug', slug)
     .eq('is_publicly_visible', true)
@@ -44,11 +45,22 @@ export async function GET(_request: Request, context: RouteContext) {
       if (!name) return null
       const rawPrice = menu?.price
       const parsed = typeof rawPrice === 'number' ? rawPrice : Number.parseFloat(String(rawPrice ?? ''))
+      const details = normalizeMenuDetails(menu?.details)
       return {
         id: String(menu.id || `${name}-${parsed}`),
         name,
-        description: typeof menu?.description === 'string' && menu.description.trim() ? menu.description.trim() : null,
+        nameEn:
+          typeof menu?.name_en === 'string' && menu.name_en.trim() ? menu.name_en.trim() : null,
+        description:
+          typeof menu?.description === 'string' && menu.description.trim()
+            ? menu.description.trim()
+            : null,
+        descriptionEn:
+          typeof menu?.description_en === 'string' && menu.description_en.trim()
+            ? menu.description_en.trim()
+            : null,
         price: Number.isFinite(parsed) ? parsed : null,
+        details: details.length > 0 ? details : null,
       } satisfies ChefProfileMenu
     })
     .filter((menu: ChefProfileMenu | null): menu is ChefProfileMenu => !!menu)
