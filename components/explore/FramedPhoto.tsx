@@ -10,6 +10,8 @@ interface FramedPhotoProps {
   width: number
   quality?: number
   variant?: FramedPhotoVariant
+  /** thumb only — cover fills the tile; contain shows the whole dish (less crop). */
+  fit?: 'cover' | 'contain'
   className?: string
 }
 
@@ -20,17 +22,22 @@ export function FramedPhoto({
   width,
   quality = 75,
   variant = 'hero',
+  fit = 'cover',
   className = '',
 }: FramedPhotoProps) {
   const optimized = getOptimizedSupabaseImageUrl(src, width, quality) ?? src
 
   if (variant === 'thumb') {
+    const fitClass =
+      fit === 'contain'
+        ? 'object-contain object-center p-1'
+        : 'object-cover object-center'
     return (
       <img
         src={optimized}
         alt={alt}
         draggable={false}
-        className={`h-full w-full object-cover object-center ${className}`}
+        className={`h-full w-full ${fitClass} ${className}`}
       />
     )
   }

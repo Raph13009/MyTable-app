@@ -4,6 +4,7 @@ import { createClient } from '@/lib/supabase/server'
 import { ensureUniqueChefSlug } from '@/lib/chef-slug'
 import { MAX_CHEF_DISH_PHOTOS } from '@/lib/chefProfile'
 import { normalizeChefPhoneForStorage } from '@/lib/chefPhone'
+import { MAX_MENUS_PER_CHEF, normalizeChefMenusPayload } from '@/lib/menuDetails'
 
 const ADMIN_UID = '8d154623-1aba-475c-9a7b-9ab39f3f84d2'
 
@@ -49,36 +50,13 @@ export async function POST(request: NextRequest) {
     } = body
 
     const supabaseAdmin = createAdminClient()
-    const normalizedMenus = Array.isArray(menus)
-      ? menus
-          .map((menu: any) => {
-            const menuName = String(menu?.name || '').trim()
-            if (!menuName) return null
-            const menuDescription = String(menu?.description || '').trim()
-            const rawPrice = menu?.price
-            const priceNumber = rawPrice === null || rawPrice === undefined || rawPrice === ''
-              ? null
-              : Number.parseFloat(rawPrice.toString())
-            const safePrice = Number.isFinite(priceNumber) ? priceNumber : null
-            return {
-              name: menuName,
-              description: menuDescription || null,
-              price: safePrice,
-              key: `${menuName}__${menuDescription || ''}__${safePrice ?? ''}`,
-            }
-          })
-          .filter(Boolean)
-      : []
-    const dedupedMenus = (() => {
-      const seen = new Set<string>()
-      return (normalizedMenus as Array<{ name: string; description: string | null; price: number | null; key: string }>).filter(
-        (menu) => {
-          if (seen.has(menu.key)) return false
-          seen.add(menu.key)
-          return true
-        }
+    const dedupedMenus = normalizeChefMenusPayload(menus, MAX_MENUS_PER_CHEF)
+    if (Array.isArray(menus) && menus.length > MAX_MENUS_PER_CHEF) {
+      return NextResponse.json(
+        { error: `Maximum ${MAX_MENUS_PER_CHEF} menus par chef` },
+        { status: 400 }
       )
-    })()
+    }
 
     const normalizedCuisineStyle = typeof cuisine_style === 'string' ? cuisine_style.trim() : ''
     const normalizedCuisineStyleEn = typeof cuisine_style_en === 'string' ? cuisine_style_en.trim() : ''
@@ -203,14 +181,18 @@ export async function POST(request: NextRequest) {
         const menusToInsert = dedupedMenus.map((menu) => ({
           chef_id: chefId,
           name: menu.name,
-          description: menu.description || null,
-          price: menu.price === null ? null : menu.price,
+          name_en: menu.name_en,
+          description: menu.description,
+          description_en: menu.description_en,
+          price: menu.price,
+          details: menu.details,
         }))
 
         // @ts-expect-error - Supabase type inference issue
         const { error: menusError } = await supabaseAdmin.from('menus').insert(menusToInsert)
         if (menusError) {
           console.error('Error updating menus:', menusError)
+          throw menusError
         }
       }
     }

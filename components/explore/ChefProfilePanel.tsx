@@ -11,6 +11,11 @@ import {
   galleryUrls,
   resolvePortrait,
 } from '@/lib/chefProfile'
+import {
+  categoryLabel,
+  resolveLocalizedText,
+  type MenuDetailCategory,
+} from '@/lib/menuDetails'
 import { getOptimizedSupabaseImageUrl } from '@/lib/image-utils'
 import { ExploreChef } from './types'
 import { FramedPhoto } from './FramedPhoto'
@@ -103,9 +108,11 @@ export function ChefProfilePanel({
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(false)
   const [activeImage, setActiveImage] = useState(0)
+  const [galleryOffset, setGalleryOffset] = useState(0)
   const [lightboxOpen, setLightboxOpen] = useState(false)
   const [contactLoading, setContactLoading] = useState(false)
   const [menuIndex, setMenuIndex] = useState(0)
+  const lightboxTouchX = useRef<number | null>(null)
 
   const firstName = firstNameOf(chef.name) || t('explore.fallbackChefName')
   const displayName = firstNameOf(chef.name) ? `Chef ${firstName}` : t('explore.fallbackChefName')
@@ -117,6 +124,7 @@ export function ChefProfilePanel({
     setLoading(true)
     setError(false)
     setActiveImage(0)
+    setGalleryOffset(0)
     setLightboxOpen(false)
     setMenuIndex(0)
     setProfile(null)
@@ -138,8 +146,7 @@ export function ChefProfilePanel({
   }, [chef.slug, variant])
 
   const cuisineRaw =
-    (locale === 'en' ? chef.cuisineTypeEn || chef.cuisineType : chef.cuisineType || chef.cuisineTypeEn) ||
-    t('explore.signatureCuisine')
+    (locale === 'en' ? chef.cuisineTypeEn || chef.cuisineType : chef.cuisineType || chef.cuisineTypeEn) || null
   const pastilles = cuisinePastilles(cuisineRaw)
   const images = useMemo(() => {
     if (profile) {
@@ -156,12 +163,24 @@ export function ChefProfilePanel({
   const menus = profile?.menus ?? []
   const avatarUrl = profile?.profilePicture || chef.avatarImage || chef.image
   const hero = images[activeImage] || null
-  const sideImages = images.slice(1, 3)
   const imageCount = images.length
+  const maxGalleryOffset = Math.max(0, imageCount - 3)
+  const safeGalleryOffset = Math.min(galleryOffset, maxGalleryOffset)
+  const collageHero = images[safeGalleryOffset] || null
+  const collageSide = [
+    images[safeGalleryOffset + 1],
+    images[safeGalleryOffset + 2],
+  ].filter(Boolean) as string[]
+  const remainingAfterCollage = Math.max(0, imageCount - (safeGalleryOffset + 3))
 
   const handleClose = () => {
     trackEvent('chef_profile_closed', { chef_id: chef.id, chef_slug: chef.slug, source: variant })
     onClose()
+  }
+
+  const stepLightbox = (dir: -1 | 1) => {
+    if (imageCount < 2) return
+    setActiveImage((index) => (index + dir + imageCount) % imageCount)
   }
 
   useEffect(() => {
@@ -177,11 +196,11 @@ export function ChefProfilePanel({
       if (!lightboxOpen || imageCount < 2) return
       if (event.key === 'ArrowRight') {
         event.preventDefault()
-        setActiveImage((index) => (index + 1) % imageCount)
+        stepLightbox(1)
       }
       if (event.key === 'ArrowLeft') {
         event.preventDefault()
-        setActiveImage((index) => (index - 1 + imageCount) % imageCount)
+        stepLightbox(-1)
       }
     }
     window.addEventListener('keydown', onKeyDown)
@@ -203,6 +222,10 @@ export function ChefProfilePanel({
     if (!images[index]) return
     setActiveImage(index)
     setLightboxOpen(true)
+  }
+
+  const shiftGallery = (dir: -1 | 1) => {
+    setGalleryOffset((current) => Math.min(maxGalleryOffset, Math.max(0, current + dir)))
   }
 
   const scrollMenus = (dir: -1 | 1) => {
@@ -267,29 +290,105 @@ export function ChefProfilePanel({
           <section className="pt-1">
             {images.length > 0 ? (
               <>
-                <div className="relative hidden h-[280px] overflow-hidden rounded-[18px] sm:grid sm:grid-cols-[2fr_1fr] sm:grid-rows-2 sm:gap-2">
-                  <button
-                    type="button"
-                    onClick={() => openLightbox(0)}
-                    className="relative row-span-2 overflow-hidden bg-[#F4F4F4]"
-                    aria-label={t('explore.profile.enlargePhoto')}
-                  >
-                    <FramedPhoto src={images[0]} alt={displayName} width={900} quality={78} variant="thumb" />
-                  </button>
-                  {(sideImages.length > 0 ? sideImages : images.slice(0, 2)).map((url, index) => {
-                    const realIndex = sideImages.length > 0 ? index + 1 : index
+                <div
+                  className={
+                    collageSide.length > 0
+                      ? 'relative hidden h-[320px] overflow-hidden rounded-[18px] sm:grid sm:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)] sm:grid-rows-2 sm:gap-2'
+                      : 'relative hidden h-[320px] overflow-hidden rounded-[18px] sm:block'
+                  }
+                >
+                  {collageHero && (
+                    <button
+                      type="button"
+                      onClick={() => openLightbox(safeGalleryOffset)}
+                      className={
+                        collageSide.length > 0
+                          ? 'relative row-span-2 h-full overflow-hidden bg-[#F4F4F4]'
+                          : 'relative h-full w-full overflow-hidden bg-[#F4F4F4]'
+                      }
+                      aria-label={t('explore.profile.enlargePhoto')}
+                    >
+                      <FramedPhoto
+                        src={collageHero}
+                        alt={displayName}
+                        width={900}
+                        quality={78}
+                        variant="thumb"
+                        fit="cover"
+                      />
+                    </button>
+                  )}
+                  {collageSide.map((url, index) => {
+                    const realIndex = safeGalleryOffset + index + 1
+                    const isLastSlot = index === collageSide.length - 1
+                    const showMoreBadge = isLastSlot && remainingAfterCollage > 0
                     return (
                       <button
-                        key={`${url}-side-${index}`}
+                        key={`${url}-side-${realIndex}`}
                         type="button"
                         onClick={() => openLightbox(realIndex)}
                         className="relative overflow-hidden bg-[#F4F4F4]"
-                        aria-label={`${t('explore.profile.gallery')} ${realIndex + 1}`}
+                        aria-label={
+                          showMoreBadge
+                            ? t('explore.profile.galleryMore', { count: remainingAfterCollage })
+                            : `${t('explore.profile.gallery')} ${realIndex + 1}`
+                        }
                       >
-                        <FramedPhoto src={url} alt="" width={420} quality={72} variant="thumb" />
+                        <FramedPhoto
+                          src={url}
+                          alt=""
+                          width={480}
+                          quality={72}
+                          variant="thumb"
+                          fit="contain"
+                        />
+                        {showMoreBadge && (
+                          <span className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/35 text-[15px] font-bold text-white">
+                            +{remainingAfterCollage}
+                          </span>
+                        )}
                       </button>
                     )
                   })}
+
+                  {imageCount > 1 && (
+                    <span className="pointer-events-none absolute bottom-2.5 left-2.5 z-[1] rounded-full bg-black/55 px-2.5 py-1 text-[11px] font-semibold tabular-nums text-white">
+                      {safeGalleryOffset + 1}/{imageCount}
+                    </span>
+                  )}
+
+                  {maxGalleryOffset > 0 && (
+                    <>
+                      <button
+                        type="button"
+                        disabled={safeGalleryOffset <= 0}
+                        onClick={(event) => {
+                          event.stopPropagation()
+                          shiftGallery(-1)
+                        }}
+                        className="absolute left-2 top-1/2 z-[2] flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full border border-white/40 bg-white/90 text-[#1A2332] shadow-sm disabled:opacity-35"
+                        aria-label={t('explore.profile.prevPhoto')}
+                      >
+                        <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+                          <path d="M15 6l-6 6 6 6" strokeLinecap="round" strokeLinejoin="round" />
+                        </svg>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={safeGalleryOffset >= maxGalleryOffset}
+                        onClick={(event) => {
+                          event.stopPropagation()
+                          shiftGallery(1)
+                        }}
+                        className="absolute right-2 top-1/2 z-[2] flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full border border-white/40 bg-white/90 text-[#1A2332] shadow-sm disabled:opacity-35"
+                        aria-label={t('explore.profile.nextPhoto')}
+                      >
+                        <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+                          <path d="M9 6l6 6-6 6" strokeLinecap="round" strokeLinejoin="round" />
+                        </svg>
+                      </button>
+                    </>
+                  )}
                 </div>
 
                 <div className="flex snap-x snap-mandatory gap-1.5 overflow-x-auto sm:hidden">
@@ -301,7 +400,19 @@ export function ChefProfilePanel({
                       className="relative h-[220px] w-[86%] shrink-0 snap-start overflow-hidden rounded-[12px] bg-[#F4F4F4]"
                       aria-label={`${t('explore.profile.gallery')} ${index + 1}`}
                     >
-                      <FramedPhoto src={url} alt="" width={720} quality={75} variant="thumb" />
+                      <FramedPhoto
+                        src={url}
+                        alt=""
+                        width={720}
+                        quality={75}
+                        variant="thumb"
+                        fit="contain"
+                      />
+                      {imageCount > 1 && (
+                        <span className="pointer-events-none absolute bottom-2 left-2 rounded-full bg-black/55 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-white">
+                          {index + 1}/{imageCount}
+                        </span>
+                      )}
                     </button>
                   ))}
                 </div>
@@ -315,20 +426,17 @@ export function ChefProfilePanel({
 
           {/* Carte infos (maquette) — rayon / max / ville retirés (PDF) */}
           <section className="mt-4 rounded-[18px] border border-[#E8E6E1] bg-white px-5 py-5 shadow-[0_10px_30px_rgba(26,35,50,0.06)]">
-            <span className="inline-block bg-[linear-gradient(transparent_46%,#FBCF06_46%,#FBCF06_86%,transparent_86%)] text-[12px] font-bold uppercase tracking-[0.08em] text-black">
-              {cuisineRaw}
-            </span>
-            <h2 id="chef-profile-title" className="mt-2.5 text-[28px] font-extrabold leading-tight text-[#1A2332]">
+            <h2 id="chef-profile-title" className="text-[28px] font-extrabold leading-tight text-[#1A2332]">
               {displayName}
             </h2>
 
             <div className="mt-3 flex flex-wrap gap-1.5">
               {pastilles.map((pill) => (
-                <span key={pill} className="rounded-full bg-[#F4F4F4] px-2.5 py-1 text-[12px] text-[#4E4E4E]">
+                <span key={pill} className="rounded-full bg-[#FFF6D6] px-2.5 py-1 text-[12px] text-[#2B2B2B]">
                   {pill}
                 </span>
               ))}
-              <span className="inline-flex items-center gap-1 rounded-full bg-[#F4F4F4] px-2.5 py-1 text-[12px] font-medium text-[#2B2B2B]">
+              <span className="inline-flex items-center gap-1 rounded-full bg-[#FFF6D6] px-2.5 py-1 text-[12px] font-medium text-[#2B2B2B]">
                 <VerifiedIcon />
                 {t('explore.profile.verified')}
               </span>
@@ -403,7 +511,9 @@ export function ChefProfilePanel({
                 href="#chef-profile-menus"
                 className="mt-3 inline-flex h-11 w-full items-center justify-center rounded-full border-[1.5px] border-[#1A2332] bg-white text-[14px] font-bold text-[#1A2332]"
               >
-                {t('explore.profile.seeMenus', { count: menus.length })}
+                {menus.length === 1
+                  ? t('explore.profile.seeMenu')
+                  : t('explore.profile.seeMenus', { count: menus.length })}
               </a>
             )}
           </section>
@@ -502,14 +612,11 @@ export function ChefProfilePanel({
                 </div>
               )}
 
-              <div className="mt-5 rounded-[18px] border border-[#EFE6BF] bg-[#FBFAF7] px-5 py-5 text-center">
-                <p className="text-[14px] leading-relaxed text-[#4B5160]">
-                  <b className="text-[#1A2332]">{t('explore.profile.menusCtaLead')}</b> {t('explore.profile.menusCtaBody')}
-                </p>
+              <div className="mt-4 flex justify-center">
                 <button
                   type="button"
                   onClick={handleContact}
-                  className="mt-3.5 inline-flex h-11 items-center justify-center rounded-full bg-gradient-to-r from-[#FCD93A] via-[#FBCF03] to-[#EFB500] px-6 text-[14px] font-bold text-[#1C1C1C]"
+                  className="inline-flex h-11 items-center justify-center rounded-full bg-gradient-to-r from-[#FCD93A] via-[#FBCF03] to-[#EFB500] px-6 text-[14px] font-bold text-[#1C1C1C]"
                 >
                   {t('explore.profile.menusCtaButton', { name: firstName })}
                 </button>
@@ -569,28 +676,81 @@ export function ChefProfilePanel({
 
       {lightboxOpen && hero && (
         <div
-          className="fixed inset-0 z-[80] flex items-center justify-center bg-black/80 p-4"
+          className="fixed inset-0 z-[80] flex items-center justify-center bg-black/85 p-4 sm:p-6"
           role="dialog"
           aria-modal="true"
           aria-label={t('explore.profile.enlargePhoto')}
           onClick={() => setLightboxOpen(false)}
+          onTouchStart={(event) => {
+            lightboxTouchX.current = event.touches[0]?.clientX ?? null
+          }}
+          onTouchEnd={(event) => {
+            const startX = lightboxTouchX.current
+            lightboxTouchX.current = null
+            if (startX == null || imageCount < 2) return
+            const endX = event.changedTouches[0]?.clientX
+            if (endX == null) return
+            const delta = endX - startX
+            if (Math.abs(delta) < 48) return
+            event.preventDefault()
+            stepLightbox(delta < 0 ? 1 : -1)
+          }}
         >
           <button
             type="button"
             onClick={() => setLightboxOpen(false)}
-            className="absolute right-4 top-4 inline-flex h-11 w-11 items-center justify-center rounded-full bg-white text-[#111111]"
+            className="absolute right-4 top-4 z-[2] inline-flex h-11 w-11 items-center justify-center rounded-full bg-white text-[#111111]"
             aria-label={t('common.close')}
           >
             <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
               <path d="M6 6l12 12M18 6L6 18" strokeLinecap="round" />
             </svg>
           </button>
+
+          {imageCount > 1 && (
+            <>
+              <button
+                type="button"
+                onClick={(event) => {
+                  event.stopPropagation()
+                  stepLightbox(-1)
+                }}
+                className="absolute left-3 top-1/2 z-[2] flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-white/95 text-[#111111] shadow-md sm:left-5"
+                aria-label={t('explore.profile.prevPhoto')}
+              >
+                <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+                  <path d="M15 6l-6 6 6 6" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              </button>
+              <button
+                type="button"
+                onClick={(event) => {
+                  event.stopPropagation()
+                  stepLightbox(1)
+                }}
+                className="absolute right-3 top-1/2 z-[2] flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-white/95 text-[#111111] shadow-md sm:right-5"
+                aria-label={t('explore.profile.nextPhoto')}
+              >
+                <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+                  <path d="M9 6l6 6-6 6" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              </button>
+            </>
+          )}
+
           <img
-            src={getOptimizedSupabaseImageUrl(images[activeImage] || hero, 1400, 80) ?? images[activeImage] ?? hero}
+            src={getOptimizedSupabaseImageUrl(images[activeImage] || hero, 1600, 82) ?? images[activeImage] ?? hero}
             alt={displayName}
-            className="max-h-[88dvh] max-w-full rounded-2xl object-contain"
+            className="max-h-[88dvh] max-w-[min(100%,960px)] select-none rounded-2xl object-contain"
+            draggable={false}
             onClick={(event) => event.stopPropagation()}
           />
+
+          {imageCount > 1 && (
+            <span className="pointer-events-none absolute bottom-5 left-1/2 z-[2] -translate-x-1/2 rounded-full bg-black/50 px-3 py-1 text-[12px] font-medium tabular-nums tracking-wide text-white">
+              {activeImage + 1}/{imageCount}
+            </span>
+          )}
         </div>
       )}
     </aside>
