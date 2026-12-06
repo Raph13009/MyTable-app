@@ -14,6 +14,7 @@ import { FRANCE_CENTER, FRANCE_ZOOM, EMBEDDED_FRANCE_ZOOM, RegionBBox, getChefAv
 import BookingLanguageSwitcher from '@/components/BookingLanguageSwitcher'
 import { useTranslation } from '@/hooks/useTranslation'
 import { trackEvent } from '@/lib/analytics/track'
+import { trackExploreMapEngaged } from '@/lib/analytics/booking-funnel'
 import { useIsMobile } from '@/hooks/useIsMobile'
 import {
   buildSearchStateFromSelection,
@@ -119,6 +120,69 @@ export function ExploreLayout({
   useEffect(() => {
     return () => {
       if (layoutTransitionTimerRef.current) clearTimeout(layoutTransitionTimerRef.current)
+    }
+  }, [])
+
+  // GA4: active time on the interactive map (visible tab + map mode + brief closed).
+  const mapDwellAccumRef = useRef(0)
+  const mapDwellSegmentStartRef = useRef<number | null>(null)
+  const mapDwellFlushedRef = useRef(false)
+  const viewModeRef = useRef(viewMode)
+  const showEventBriefModalRef = useRef(showEventBriefModal)
+  viewModeRef.current = viewMode
+  showEventBriefModalRef.current = showEventBriefModal
+
+  useEffect(() => {
+    const shouldRun =
+      viewMode === 'map' &&
+      !showEventBriefModal &&
+      typeof document !== 'undefined' &&
+      document.visibilityState === 'visible'
+
+    if (shouldRun) {
+      if (mapDwellSegmentStartRef.current == null) {
+        mapDwellSegmentStartRef.current = Date.now()
+      }
+    } else if (mapDwellSegmentStartRef.current != null) {
+      mapDwellAccumRef.current += Math.max(0, Date.now() - mapDwellSegmentStartRef.current)
+      mapDwellSegmentStartRef.current = null
+    }
+  }, [viewMode, showEventBriefModal])
+
+  useEffect(() => {
+    const pauseSegment = () => {
+      if (mapDwellSegmentStartRef.current == null) return
+      mapDwellAccumRef.current += Math.max(0, Date.now() - mapDwellSegmentStartRef.current)
+      mapDwellSegmentStartRef.current = null
+    }
+    const resumeSegment = () => {
+      if (
+        mapDwellSegmentStartRef.current == null &&
+        viewModeRef.current === 'map' &&
+        !showEventBriefModalRef.current &&
+        document.visibilityState === 'visible'
+      ) {
+        mapDwellSegmentStartRef.current = Date.now()
+      }
+    }
+    const flush = () => {
+      if (mapDwellFlushedRef.current) return
+      pauseSegment()
+      mapDwellFlushedRef.current = true
+      trackExploreMapEngaged({ dwell_ms: mapDwellAccumRef.current })
+    }
+
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') resumeSegment()
+      else pauseSegment()
+    }
+
+    document.addEventListener('visibilitychange', onVisibility)
+    window.addEventListener('pagehide', flush)
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility)
+      window.removeEventListener('pagehide', flush)
+      flush()
     }
   }, [])
 
