@@ -8,6 +8,8 @@ export type BookingMenuLine = {
   name: string
   unit_price: number
   quantity: number
+  /** Composition du menu (persistée pour sync client). */
+  description?: string | null
 }
 
 export type BookingExtraLine = {
@@ -34,11 +36,17 @@ export function normalizeMenuLine(raw: unknown): BookingMenuLine | null {
   if (!name || !Number.isFinite(quantity) || quantity < 1 || !Number.isFinite(unit_price) || unit_price < 0) {
     return null
   }
+  const descriptionRaw = row.description
+  const description =
+    typeof descriptionRaw === 'string' && descriptionRaw.trim()
+      ? descriptionRaw.trim()
+      : null
   return {
     menu_id: typeof row.menu_id === 'string' ? row.menu_id : null,
     name,
     unit_price,
     quantity,
+    ...(description ? { description } : {}),
   }
 }
 
@@ -52,11 +60,13 @@ export function deriveLegacyMenuLines(opts: {
   menuId?: string | null
   menuName?: string | null
   menuPrice?: number | null
+  menuDescription?: string | null
   guestsCount?: number | null
 }): BookingMenuLine[] {
   const guests = Math.max(0, Math.floor(toNumber(opts.guestsCount, 0)))
   const unit_price = toNumber(opts.menuPrice, 0)
   const name = (opts.menuName || '').trim() || 'Menu'
+  const description = (opts.menuDescription || '').trim() || null
   if (guests < 1) return []
   return [
     {
@@ -64,6 +74,7 @@ export function deriveLegacyMenuLines(opts: {
       name,
       unit_price,
       quantity: guests,
+      ...(description ? { description } : {}),
     },
   ]
 }
@@ -73,10 +84,22 @@ export function resolveBookingMenuLines(opts: {
   menuId?: string | null
   menuName?: string | null
   menuPrice?: number | null
+  menuDescription?: string | null
   guestsCount?: number | null
 }): BookingMenuLine[] {
   const normalized = normalizeMenuLines(opts.menuLines)
-  if (normalized.length > 0) return normalized
+  if (normalized.length > 0) {
+    // Enrichir description manquante depuis le catalogue (sans écraser une valeur persistée).
+    const catalogDescription = (opts.menuDescription || '').trim()
+    if (!catalogDescription) return normalized
+    return normalized.map((line) => {
+      if (line.description) return line
+      const sameMenu =
+        (opts.menuId && line.menu_id === opts.menuId) ||
+        (!!opts.menuName && line.name === opts.menuName)
+      return sameMenu ? { ...line, description: catalogDescription } : line
+    })
+  }
   return deriveLegacyMenuLines(opts)
 }
 

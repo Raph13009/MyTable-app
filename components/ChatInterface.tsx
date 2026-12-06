@@ -167,6 +167,7 @@ export default function ChatInterface({
   const [extras, setExtras] = useState<Array<{ name: string; price: number; quantity?: number }>>([])
   const [newExtraName, setNewExtraName] = useState('')
   const [newExtraPrice, setNewExtraPrice] = useState('')
+  const [newExtraQuantity, setNewExtraQuantity] = useState('1')
   const [savingExtras, setSavingExtras] = useState(false)
   const [savingMenu, setSavingMenu] = useState(false)
   
@@ -211,7 +212,9 @@ export default function ChatInterface({
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false)
   const [localExtras, setLocalExtras] = useState<Array<{ name: string; price: number; quantity?: number }>>([])
   const [menuLines, setMenuLines] = useState<BookingMenuLine[]>([])
-  const [chefMenus, setChefMenus] = useState<Array<{ id: string; name: string; price: number }>>([])
+  const [chefMenus, setChefMenus] = useState<
+    Array<{ id: string; name: string; price: number; description?: string | null }>
+  >([])
   const [savingMenuLines, setSavingMenuLines] = useState(false)
   const messagesContainerRef = useRef<HTMLDivElement>(null)
   const messagesEndRef = useRef<HTMLDivElement>(null)
@@ -868,6 +871,7 @@ export default function ChatInterface({
         menuId: bookingRequest?.menu_id,
         menuName: menuDetails?.name,
         menuPrice: menuDetails?.price,
+        menuDescription: menuDetails?.description,
         guestsCount: bookingRequest?.guests_count,
       })
     )
@@ -877,6 +881,7 @@ export default function ChatInterface({
     bookingRequest?.guests_count,
     menuDetails?.name,
     menuDetails?.price,
+    menuDetails?.description,
   ])
 
   useEffect(() => {
@@ -884,7 +889,7 @@ export default function ChatInterface({
     const supabase = createClient()
     supabase
       .from('menus')
-      .select('id, name, price')
+      .select('id, name, price, description')
       .eq('chef_id', bookingRequest.chef_id)
       .then(({ data }) => {
         if (Array.isArray(data)) {
@@ -893,6 +898,7 @@ export default function ChatInterface({
               id: m.id,
               name: m.name,
               price: Number(m.price) || 0,
+              description: typeof m.description === 'string' ? m.description : null,
             }))
           )
         }
@@ -932,11 +938,18 @@ export default function ChatInterface({
       return
     }
 
+    const quantity = Math.floor(parseFloat(newExtraQuantity) || 1)
+    if (!Number.isFinite(quantity) || quantity < 1) {
+      alert(locale === 'en' ? 'Please enter a valid quantity (≥ 1)' : 'Veuillez entrer une quantité valide (≥ 1)')
+      return
+    }
+
     const extraName = newExtraName.trim()
-    const newExtras = [...extras, { name: extraName, price, quantity: 1 }]
+    const newExtras = [...extras, { name: extraName, price, quantity }]
     setExtras(newExtras)
     setNewExtraName('')
     setNewExtraPrice('')
+    setNewExtraQuantity('1')
   }
 
   // Handler pour sauvegarder les modifications (extras + convives)
@@ -1044,12 +1057,21 @@ export default function ChatInterface({
           throw new Error('Erreur lors de la sauvegarde des extras')
         }
 
+        const extrasPayload = await response.json().catch(() => null)
+        const savedExtras = Array.isArray(extrasPayload?.extras) ? extrasPayload.extras : extras
+        setExtras(savedExtras)
+
         // Envoyer un message pour chaque extra ajouté/supprimé
-        const addedExtras = extrasChanged ? extras.filter(e => !localExtras.find(le => le.name === e.name && le.price === e.price)) : []
-        const removedExtras = extrasChanged ? localExtras.filter(le => !extras.find(e => e.name === le.name && e.price === le.price)) : []
+        const addedExtras = extrasChanged ? savedExtras.filter((e: { name: string; price: number }) => !localExtras.find(le => le.name === e.name && le.price === e.price)) : []
+        const removedExtras = extrasChanged ? localExtras.filter(le => !savedExtras.find((e: { name: string; price: number }) => e.name === le.name && e.price === le.price)) : []
 
         for (const extra of addedExtras) {
-          const notificationMessage = `Extra ajouté : ${extra.name} (+${extra.price.toFixed(2)} €)`
+          const qty = Math.max(1, Math.floor(extra.quantity || 1))
+          const lineTotal = extra.price * qty
+          const notificationMessage =
+            qty > 1
+              ? `Extra ajouté : ${extra.name} × ${qty} (+${lineTotal.toFixed(2)} €)`
+              : `Extra ajouté : ${extra.name} (+${extra.price.toFixed(2)} €)`
           // Sanitize notification message before saving
           const sanitizedNotification = sanitizeMessage(notificationMessage)
           try {
@@ -1078,7 +1100,7 @@ export default function ChatInterface({
           }
         }
 
-        setLocalExtras(extras)
+        setLocalExtras(savedExtras)
       }
 
       // #28 — convives / enfants : chef uniquement
@@ -2528,6 +2550,9 @@ export default function ChatInterface({
                             </button>
                           )}
                         </div>
+                        {line.description ? (
+                          <p className="text-xs text-gray-600 line-clamp-2">{line.description}</p>
+                        ) : null}
                         <div className="flex items-center justify-between text-xs gap-2">
                           <span className="text-gray-600">{line.unit_price.toFixed(2)} € / menu</span>
                           {isChef && canModifyBooking ? (
@@ -2608,6 +2633,9 @@ export default function ChatInterface({
                                 name: menu.name,
                                 unit_price: menu.price,
                                 quantity: 1,
+                                ...(menu.description?.trim()
+                                  ? { description: menu.description.trim() }
+                                  : {}),
                               },
                             ])
                           }}
@@ -2645,6 +2673,9 @@ export default function ChatInterface({
                               name: menu.name,
                               unit_price: menu.price,
                               quantity: Math.max(1, currentGuestsCount || 1),
+                              ...(menu.description?.trim()
+                                ? { description: menu.description.trim() }
+                                : {}),
                             },
                           ])
                         }}
@@ -2759,16 +2790,29 @@ export default function ChatInterface({
                         className="w-full px-3 py-2 bg-white border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#FBCF03]/30 focus:border-[#FBCF03]/40 text-base transition-all duration-150"
                         disabled={savingExtras}
                       />
-                      <input
-                        type="number"
-                        value={newExtraPrice}
-                        onChange={(e) => setNewExtraPrice(e.target.value)}
-                        placeholder={t('booking.extraPrice')}
-                        step="0.01"
-                        min="0"
-                        className="w-full px-3 py-2 bg-white border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#FBCF03]/30 focus:border-[#FBCF03]/40 text-base transition-all duration-150"
-                        disabled={savingExtras}
-                      />
+                      <div className="grid grid-cols-2 gap-2">
+                        <input
+                          type="number"
+                          value={newExtraPrice}
+                          onChange={(e) => setNewExtraPrice(e.target.value)}
+                          placeholder={t('booking.extraPrice')}
+                          step="0.01"
+                          min="0"
+                          className="w-full px-3 py-2 bg-white border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#FBCF03]/30 focus:border-[#FBCF03]/40 text-base transition-all duration-150"
+                          disabled={savingExtras}
+                        />
+                        <input
+                          type="number"
+                          value={newExtraQuantity}
+                          onChange={(e) => setNewExtraQuantity(e.target.value)}
+                          placeholder={t('booking.extraQuantity')}
+                          step="1"
+                          min="1"
+                          aria-label={t('booking.extraQuantity')}
+                          className="w-full px-3 py-2 bg-white border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#FBCF03]/30 focus:border-[#FBCF03]/40 text-base transition-all duration-150"
+                          disabled={savingExtras}
+                        />
+                      </div>
                     </div>
                   </div>
                 )}
