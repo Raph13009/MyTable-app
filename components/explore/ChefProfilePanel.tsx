@@ -299,7 +299,7 @@ export function ChefProfilePanel({
                       onClick={() => openLightbox(safeGalleryOffset)}
                       className={
                         collageSide.length > 0
-                          ? 'relative row-span-2 h-full overflow-hidden bg-[#F4F4F4]'
+                          ? 'relative row-span-2 min-h-0 overflow-hidden bg-[#F4F4F4]'
                           : 'relative h-full w-full overflow-hidden bg-[#F4F4F4]'
                       }
                       aria-label={t('explore.profile.enlargePhoto')}
@@ -323,7 +323,7 @@ export function ChefProfilePanel({
                         key={`${url}-side-${realIndex}`}
                         type="button"
                         onClick={() => openLightbox(realIndex)}
-                        className="relative overflow-hidden bg-[#F4F4F4]"
+                        className="relative min-h-0 overflow-hidden bg-[#F4F4F4]"
                         aria-label={
                           showMoreBadge
                             ? t('explore.profile.galleryMore', { count: remainingAfterCollage })
@@ -336,7 +336,7 @@ export function ChefProfilePanel({
                           width={480}
                           quality={72}
                           variant="thumb"
-                          fit="contain"
+                          fit="cover"
                         />
                         {showMoreBadge && (
                           <span className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/35 text-[15px] font-bold text-white">
@@ -402,7 +402,7 @@ export function ChefProfilePanel({
                         width={720}
                         quality={75}
                         variant="thumb"
-                        fit="contain"
+                        fit="cover"
                       />
                       {imageCount > 1 && (
                         <span className="pointer-events-none absolute bottom-2 left-2 rounded-full bg-black/55 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-white">
@@ -800,8 +800,7 @@ function MenuCard({
             width={640}
             quality={78}
             variant="thumb"
-            fit="contain"
-            className="!object-center"
+            fit="cover"
           />
           {priceLabel && (
             <span className="absolute left-3 top-3 rounded-full bg-white/95 px-3 py-1.5 text-[14px] font-extrabold text-[#1A2332] shadow-sm">
