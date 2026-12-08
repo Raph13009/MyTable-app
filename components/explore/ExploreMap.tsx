@@ -8,206 +8,41 @@ import { ExploreChef } from './types'
 import { FRANCE_CENTER, FRANCE_ZOOM, EMBEDDED_FRANCE_ZOOM, RegionBBox, getChefAvailabilityRadiusKm, getRegionBySlug } from '@/lib/regions'
 import type { Locale } from '@/lib/i18n'
 
-const SOURCE_ID = 'chefs'
-const CLUSTER_LAYER_ID = 'chefs-clusters'
-const CLUSTER_COUNT_LAYER_ID = 'chefs-cluster-count'
-const REGIONS_SOURCE_ID = 'explore-regions-focus'
-const REGIONS_FILL_LAYER_ID = 'explore-regions-focus-fill'
-const REGIONS_BORDER_LAYER_ID = 'explore-regions-focus-border'
-const REGION_DIM_SOURCE_ID = 'explore-region-dim-mask'
-const REGION_DIM_LAYER_ID = 'explore-region-dim-layer'
-const CHEF_RADIUS_SOURCE_ID = 'explore-chef-radius-source'
-const CHEF_RADIUS_FILL_LAYER_ID = 'explore-chef-radius-fill'
-const CHEF_RADIUS_STROKE_LAYER_ID = 'explore-chef-radius-stroke'
-const CHEF_SPIDER_LINES_SOURCE_ID = 'explore-chef-spider-lines'
-const CHEF_SPIDER_LINES_LAYER_ID = 'explore-chef-spider-lines-layer'
+import {
+  CHEF_RADIUS_FILL_LAYER_ID,
+  CHEF_RADIUS_SOURCE_ID,
+  CHEF_RADIUS_STROKE_LAYER_ID,
+  CHEF_SPIDER_LINES_LAYER_ID,
+  CHEF_SPIDER_LINES_SOURCE_ID,
+  CLUSTER_COUNT_LAYER_ID,
+  CLUSTER_LAYER_ID,
+  EUROPE_MAX_BOUNDS,
+  MIN_ZOOM_FOR_SPIDERFY,
+  PIXEL_PROXIMITY_THRESHOLD,
+  REGION_DIM_LAYER_ID,
+  REGION_DIM_SOURCE_ID,
+  REGIONS_BORDER_LAYER_ID,
+  REGIONS_FILL_LAYER_ID,
+  REGIONS_SOURCE_ID,
+  SOURCE_ID,
+} from './exploreMapIds'
+import {
+  buildDimMaskGeoJSON,
+  buildRadiusPolygon,
+  getRadiusBubbleDismissed,
+  getRegionsBorderColorExpression,
+  getRegionsBorderOpacityExpression,
+  getRegionsBorderWidthExpression,
+  getRegionsFillColorExpression,
+  getRegionsFillOpacityExpression,
+  hideMapNoiseLayers,
+  setRadiusBubbleDismissed,
+} from './exploreMapGeometry'
+import { computeCollisionFreePositions, groupByPixelProximity } from './exploreMapSpiderfy'
+import { ensureGlobalAbortSuppression } from './exploreMapAbort'
+import { formatChefNameWithPrefix } from './formatChef'
 
-/** Min zoom to apply pixel-based spiderfy (avoids recalculations when clustered) */
-const MIN_ZOOM_FOR_SPIDERFY = 7
-/** Markers within this pixel distance are grouped and spiderfied */
-const PIXEL_PROXIMITY_THRESHOLD = 28
-/** Minimum gap in pixels between bubble bounding boxes (no touching) */
-const MIN_BUBBLE_GAP_PX = 10
-/** Chef marker: padding 6px 14px, font 14px ~8.5px/char */
-const BUBBLE_PADDING_H = 28
-const BUBBLE_PADDING_V = 12
-const BUBBLE_CHAR_WIDTH = 8.5
-const BUBBLE_MIN_WIDTH = 70
-const BUBBLE_MAX_WIDTH = 200
-const BUBBLE_BASE_HEIGHT = 32
-const EUROPE_MAX_BOUNDS: [[number, number], [number, number]] = [
-  [-12, 34],
-  [32, 72],
-]
-
-const DEFAULT_REGION_BORDER_COLOR = '#E8E8E8'
-const FOCUS_REGION_BORDER_COLOR = '#606060'
-const RADIUS_BUBBLE_STORAGE_KEY = 'mytable_explore_radius_bubble_dismissed'
-
-function getRadiusBubbleDismissed(): boolean {
-  if (typeof window === 'undefined') return false
-  try {
-    return localStorage.getItem(RADIUS_BUBBLE_STORAGE_KEY) === '1'
-  } catch {
-    return false
-  }
-}
-
-function setRadiusBubbleDismissed(dismissed: boolean): void {
-  if (typeof window === 'undefined') return
-  try {
-    if (dismissed) {
-      localStorage.setItem(RADIUS_BUBBLE_STORAGE_KEY, '1')
-    } else {
-      localStorage.removeItem(RADIUS_BUBBLE_STORAGE_KEY)
-    }
-  } catch {
-    // Ignore storage errors (private mode, quota, etc.)
-  }
-}
-
-function getRegionsFillColorExpression(_regionCode: string | null): any {
-  return '#FFFFFF'
-}
-
-function getRegionsFillOpacityExpression(_regionCode: string | null): any {
-  return 0
-}
-
-function getRegionsBorderColorExpression(regionCode: string | null): any {
-  if (!regionCode) return DEFAULT_REGION_BORDER_COLOR
-  return ['case', ['==', ['get', 'code'], regionCode], FOCUS_REGION_BORDER_COLOR, DEFAULT_REGION_BORDER_COLOR]
-}
-
-function getRegionsBorderWidthExpression(regionCode: string | null): any {
-  if (!regionCode) return 1.15
-  return ['case', ['==', ['get', 'code'], regionCode], 1.35, 0.95]
-}
-
-function getRegionsBorderOpacityExpression(regionCode: string | null): any {
-  if (!regionCode) return 0.7
-  return ['case', ['==', ['get', 'code'], regionCode], 0.85, 0.45]
-}
-
-function hideMapNoiseLayers(map: mapboxgl.Map) {
-  if (!map.isStyleLoaded()) return
-  const style = map.getStyle()
-  const layers = style?.layers || []
-  const hiddenKeywords = [
-    'road-label',
-    'motorway',
-    'country-label',
-    'state-label',
-    'settlement-label',
-    'settlement-subdivision-label',
-    'airport-label',
-    'transit-label',
-    'poi-label',
-    'marine',
-    'waterway-label',
-    'water-label',
-    'natural-line-label',
-    'natural-point-label',
-    'water-line-label',
-    'water-point-label',
-  ]
-
-  layers.forEach((layer) => {
-    const id = layer.id.toLowerCase()
-    if (hiddenKeywords.some((keyword) => id.includes(keyword))) {
-      try {
-        map.setLayoutProperty(layer.id, 'visibility', 'none')
-      } catch {
-        // Ignore non-layout layers
-      }
-    }
-  })
-}
-
-function extractOuterRings(geometry: GeoJSON.Geometry | null | undefined): Array<Array<[number, number]>> {
-  if (!geometry) return []
-  if (geometry.type === 'Polygon') {
-    const outer = geometry.coordinates?.[0]
-    return outer ? [outer as Array<[number, number]>] : []
-  }
-  if (geometry.type === 'MultiPolygon') {
-    return geometry.coordinates
-      .map((polygon) => polygon?.[0] as Array<[number, number]> | undefined)
-      .filter((ring): ring is Array<[number, number]> => Array.isArray(ring) && ring.length > 2)
-  }
-  return []
-}
-
-function buildDimMaskGeoJSON(
-  regionsGeojson: GeoJSON.FeatureCollection<GeoJSON.Geometry, { code?: string }> | null,
-  focusedRegionCode: string | null
-): GeoJSON.FeatureCollection<GeoJSON.Polygon> {
-  const [minLng, minLat] = EUROPE_MAX_BOUNDS[0]
-  const [maxLng, maxLat] = EUROPE_MAX_BOUNDS[1]
-  const outerRing: Array<[number, number]> = [
-    [minLng, minLat],
-    [maxLng, minLat],
-    [maxLng, maxLat],
-    [minLng, maxLat],
-    [minLng, minLat],
-  ]
-
-  if (!focusedRegionCode || !regionsGeojson) {
-    return {
-      type: 'FeatureCollection',
-      features: [{ type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [outerRing] } }],
-    }
-  }
-
-  const focusedFeature = regionsGeojson.features.find((feature) => String(feature.properties?.code || '') === focusedRegionCode)
-  const holeRings = extractOuterRings(focusedFeature?.geometry)
-
-  return {
-    type: 'FeatureCollection',
-    features: [{ type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [outerRing, ...holeRings] } }],
-  }
-}
-
-interface SearchViewport {
-  center: [number, number]
-  zoom: number
-  bbox?: RegionBBox | null
-  key: string
-}
-
-interface SearchPin {
-  key: string
-  center: [number, number]
-}
-
-interface PopupAnchor {
-  chefId: string
-  lng: number
-  lat: number
-}
-
-interface ExploreMapProps {
-  chefs: ExploreChef[]
-  selectedChefId: string | null
-  locale?: Locale
-  isMapMode?: boolean
-  isMobile?: boolean
-  embedded?: boolean
-  initialRegionBBox?: RegionBBox | null
-  focusedRegionSlug?: string | null
-  searchViewport?: SearchViewport | null
-  searchPin?: SearchPin | null
-  outOfRangeChefIds?: string[]
-  onChefHover?: (chefId: string | null) => void
-  onChefClick?: (chefId: string) => void
-  onVisibleChefIdsChange?: (chefIds: string[]) => void
-  onSelectionClear?: () => void
-}
-
-function formatChefNameWithPrefix(name: string, fallback = 'Chef'): string {
-  const firstName = (name || '').trim().split(/\s+/)[0] || ''
-  return firstName ? `Chef ${firstName}` : fallback
-}
+void ensureGlobalAbortSuppression
 
 function applyMapLanguage(map: mapboxgl.Map, locale: Locale) {
   if (!map.isStyleLoaded()) return
@@ -283,234 +118,40 @@ function applyMapLanguage(map: mapboxgl.Map, locale: Locale) {
   })
 }
 
-/** Estimate bubble size from display name (chef-marker CSS: 6px 14px padding, 14px font) */
-function estimateBubbleSize(displayName: string): { w: number; h: number } {
-  const textWidth = displayName.length * BUBBLE_CHAR_WIDTH
-  const w = Math.min(BUBBLE_MAX_WIDTH, Math.max(BUBBLE_MIN_WIDTH, BUBBLE_PADDING_H + textWidth))
-  return { w, h: BUBBLE_BASE_HEIGHT }
+interface SearchViewport {
+  center: [number, number]
+  zoom: number
+  bbox?: RegionBBox | null
+  key: string
 }
 
-/** Check if two rects (center + half-size) overlap with required gap */
-function rectsOverlapWithGap(
-  cx1: number,
-  cy1: number,
-  w1: number,
-  h1: number,
-  cx2: number,
-  cy2: number,
-  w2: number,
-  h2: number,
-  gap: number
-): boolean {
-  const half = gap / 2
-  const l1 = cx1 - w1 / 2 - half
-  const r1 = cx1 + w1 / 2 + half
-  const t1 = cy1 - h1 / 2 - half
-  const b1 = cy1 + h1 / 2 + half
-  const l2 = cx2 - w2 / 2 - half
-  const r2 = cx2 + w2 / 2 + half
-  const t2 = cy2 - h2 / 2 - half
-  const b2 = cy2 + h2 / 2 + half
-  return !(r1 < l2 || l1 > r2 || b1 < t2 || t1 > b2)
+interface SearchPin {
+  key: string
+  center: [number, number]
 }
 
-/**
- * Place bubbles around center using spiral candidate positions.
- * Returns screen positions (px, py) for each item, ensuring MIN_BUBBLE_GAP_PX between all bubbles.
- */
-function computeCollisionFreePositions(
-  centerX: number,
-  centerY: number,
-  items: Array<{ name: string }>,
-  formatName: (name: string) => string
-): Array<{ px: number; py: number }> {
-  if (items.length <= 1) {
-    return items.map(() => ({ px: centerX, py: centerY }))
-  }
-
-  const placed: Array<{ px: number; py: number; w: number; h: number }> = []
-  const R0 = 24
-  const dr = 10
-  const dtheta = Math.PI / 6
-  const maxR = 200
-
-  const withSize = items.map((item, origIndex) => ({
-    item,
-    origIndex,
-    ...estimateBubbleSize(formatName(item.name)),
-  }))
-  withSize.sort((a, b) => b.w - a.w)
-
-  for (const { w, h } of withSize) {
-    let found = false
-    for (let r = R0; r <= maxR && !found; r += dr) {
-      for (let t = 0; t < 2 * Math.PI && !found; t += dtheta) {
-        const px = centerX + r * Math.cos(t)
-        const py = centerY + r * Math.sin(t)
-
-        let collides = false
-        for (const p of placed) {
-          if (rectsOverlapWithGap(px, py, w, h, p.px, p.py, p.w, p.h, MIN_BUBBLE_GAP_PX)) {
-            collides = true
-            break
-          }
-        }
-
-        if (!collides) {
-          placed.push({ px, py, w, h })
-          found = true
-        }
-      }
-    }
-
-    if (!found) {
-      const fallbackR = R0 + (placed.length + 1) * 50
-      const fallbackT = (2 * Math.PI * placed.length) / Math.max(1, items.length)
-      placed.push({
-        px: centerX + fallbackR * Math.cos(fallbackT),
-        py: centerY + fallbackR * Math.sin(fallbackT),
-        w,
-        h,
-      })
-    }
-  }
-
-  const indexAtPlace = withSize.map((x) => x.origIndex)
-  return placed
-    .map((p, i) => ({ ...p, origIndex: indexAtPlace[i] }))
-    .sort((a, b) => a.origIndex - b.origIndex)
-    .map((p) => ({ px: p.px, py: p.py }))
+interface PopupAnchor {
+  chefId: string
+  lng: number
+  lat: number
 }
 
-/**
- * Groups indices by pixel proximity (connected components).
- * Returns array of groups; each group is array of indices into items.
- */
-function groupByPixelProximity<T extends { screenX: number; screenY: number }>(
-  items: T[],
-  thresholdPx: number
-): number[][] {
-  const n = items.length
-  const parent = items.map((_, i) => i)
-  const find = (i: number): number => {
-    if (parent[i] !== i) parent[i] = find(parent[i])
-    return parent[i]
-  }
-  const union = (i: number, j: number) => {
-    const pi = find(i)
-    const pj = find(j)
-    if (pi !== pj) parent[pi] = pj
-  }
-  for (let i = 0; i < n; i += 1) {
-    for (let j = i + 1; j < n; j += 1) {
-      const dx = items[i].screenX - items[j].screenX
-      const dy = items[i].screenY - items[j].screenY
-      if (dx * dx + dy * dy <= thresholdPx * thresholdPx) union(i, j)
-    }
-  }
-  const byRoot = new Map<number, number[]>()
-  for (let i = 0; i < n; i += 1) {
-    const r = find(i)
-    const list = byRoot.get(r) ?? []
-    list.push(i)
-    byRoot.set(r, list)
-  }
-  return [...byRoot.values()]
-}
-
-function isAbortLikeError(value: unknown): boolean {
-  if (!value) return false
-  // DOMException AbortError (code 20)
-  if (typeof DOMException !== 'undefined' && value instanceof DOMException && value.name === 'AbortError') return true
-  if (typeof value === 'string') {
-    const lowered = value.toLowerCase()
-    return (
-      lowered.includes('aborterror') ||
-      lowered.includes('signal is aborted') ||
-      lowered.includes('aborted without reason')
-    )
-  }
-
-  const maybeError = value as { name?: string; message?: string; cause?: unknown; code?: number }
-  const name = String(maybeError.name || '').toLowerCase()
-  const message = String(maybeError.message || '').toLowerCase()
-  if (name === 'aborterror' || name.includes('abort')) return true
-  if (maybeError.code === 20) return true // ABORT_ERR
-  if (message.includes('signal is aborted') || message.includes('aborterror') || message.includes('aborted without reason')) {
-    return true
-  }
-  if (maybeError.cause && maybeError.cause !== value) return isAbortLikeError(maybeError.cause)
-  return false
-}
-
-declare global {
-  interface Window {
-    __mytableAbortSuppressionInstalled?: boolean
-  }
-}
-
-function ensureGlobalAbortSuppression() {
-  if (typeof window === 'undefined') return
-  if (window.__mytableAbortSuppressionInstalled) return
-  window.__mytableAbortSuppressionInstalled = true
-
-  const onUnhandledRejection = (event: PromiseRejectionEvent) => {
-    if (!isAbortLikeError(event.reason)) return
-    event.preventDefault()
-    event.stopPropagation()
-  }
-
-  const onWindowError = (event: ErrorEvent) => {
-    if (!isAbortLikeError(event.error || event.message)) return
-    event.preventDefault()
-    event.stopPropagation()
-  }
-
-  window.addEventListener('unhandledrejection', onUnhandledRejection, { capture: true })
-  window.addEventListener('error', onWindowError, { capture: true })
-}
-
-// Installer la suppression des AbortError dès le chargement du module (avant toute création de map)
-if (typeof window !== 'undefined') {
-  ensureGlobalAbortSuppression()
-}
-
-function buildRadiusPolygon(
-  longitude: number,
-  latitude: number,
-  radiusKm: number,
-  points = 64
-): GeoJSON.Feature<GeoJSON.Polygon> {
-  const earthRadiusKm = 6371
-  const latRad = (latitude * Math.PI) / 180
-  const lngRad = (longitude * Math.PI) / 180
-  const angularDistance = radiusKm / earthRadiusKm
-  const coordinates: Array<[number, number]> = []
-
-  for (let i = 0; i <= points; i += 1) {
-    const bearing = (2 * Math.PI * i) / points
-    const lat2 = Math.asin(
-      Math.sin(latRad) * Math.cos(angularDistance) +
-        Math.cos(latRad) * Math.sin(angularDistance) * Math.cos(bearing)
-    )
-    const lng2 =
-      lngRad +
-      Math.atan2(
-        Math.sin(bearing) * Math.sin(angularDistance) * Math.cos(latRad),
-        Math.cos(angularDistance) - Math.sin(latRad) * Math.sin(lat2)
-      )
-
-    coordinates.push([(lng2 * 180) / Math.PI, (lat2 * 180) / Math.PI])
-  }
-
-  return {
-    type: 'Feature',
-    properties: {},
-    geometry: {
-      type: 'Polygon',
-      coordinates: [coordinates],
-    },
-  }
+interface ExploreMapProps {
+  chefs: ExploreChef[]
+  selectedChefId: string | null
+  locale?: Locale
+  isMapMode?: boolean
+  isMobile?: boolean
+  embedded?: boolean
+  initialRegionBBox?: RegionBBox | null
+  focusedRegionSlug?: string | null
+  searchViewport?: SearchViewport | null
+  searchPin?: SearchPin | null
+  outOfRangeChefIds?: string[]
+  onChefHover?: (chefId: string | null) => void
+  onChefClick?: (chefId: string) => void
+  onVisibleChefIdsChange?: (chefIds: string[]) => void
+  onSelectionClear?: () => void
 }
 
 export function ExploreMap({
@@ -1486,7 +1127,7 @@ export function ExploreMap({
   }, [focusedRegionSlug])
 
   return (
-    <div ref={containerRef} className="explore-map-shell relative h-full w-full">
+    <div ref={containerRef} data-area="explore" data-control="map-canvas" data-layout-ignore className="explore-map-shell relative h-full w-full">
       {webglContextLost && (
         <button
           type="button"

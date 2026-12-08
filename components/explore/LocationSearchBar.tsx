@@ -147,7 +147,7 @@ export function LocationSearchBar({
   ) : null
 
   return (
-    <div ref={containerRef} className={`relative min-w-0 ${variant === 'embed' ? 'w-full' : 'flex-1'}`}>
+    <div ref={containerRef} data-area="explore" data-control="location-search" className={`relative min-w-0 ${variant === 'embed' ? 'w-full' : 'flex-1'}`}>
       <form
         onSubmit={handleSubmit}
         className="relative flex h-11 w-full min-w-0 items-center rounded-full border border-[#EAEAEA] bg-white px-4 shadow-[0_2px_10px_rgba(0,0,0,0.04)]"
