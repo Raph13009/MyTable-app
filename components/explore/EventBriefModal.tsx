@@ -71,6 +71,8 @@ export function EventBriefModal({
     <div className="fixed inset-0 z-[110] flex items-end justify-center sm:items-center">
       <div className="absolute inset-0 bg-black/35 backdrop-blur-[1px]" aria-hidden />
       <div
+        data-area="explore"
+        data-control="event-brief"
         role="dialog"
         aria-modal="true"
         aria-labelledby="event-brief-title"

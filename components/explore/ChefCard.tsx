@@ -5,6 +5,11 @@ import { useTranslation } from '@/hooks/useTranslation'
 import { useProfileNavigation } from '@/hooks/useProfileNavigation'
 import { trackEvent } from '@/lib/analytics/track'
 import { getOptimizedSupabaseImageUrl } from '@/lib/image-utils'
+import {
+  formatChefNameWithPrefix,
+  formatGuestsRange,
+  formatPrice,
+} from './formatChef'
 
 interface ChefCardProps {
   chef: ExploreChef
@@ -24,33 +29,6 @@ interface ChefCardProps {
   onViewProfile?: (chef: ExploreChef) => void
 }
 
-function formatPrice(price: number | null): string {
-  if (typeof price !== 'number' || !Number.isFinite(price)) return 'Prix sur demande'
-  return `${Math.round(price)}€`
-}
-
-function formatGuestsRange(
-  minGuests: number | null,
-  maxGuests: number | null,
-  locale: string
-): string {
-  const isFr = locale === 'fr'
-  if (typeof minGuests === 'number' && typeof maxGuests === 'number') {
-    return isFr ? `De ${minGuests} à ${maxGuests} personnes` : `From ${minGuests} to ${maxGuests} people`
-  }
-  if (typeof minGuests === 'number') {
-    return isFr ? `À partir de ${minGuests} personnes` : `From ${minGuests} people`
-  }
-  if (typeof maxGuests === 'number') {
-    return isFr ? `Jusqu'à ${maxGuests} personnes` : `Up to ${maxGuests} people`
-  }
-  return isFr ? 'Convives non précisés' : 'Guests not specified'
-}
-
-function formatChefNameWithPrefix(name: string): string {
-  const firstName = (name || '').trim().split(/\s+/)[0] || ''
-  return firstName ? `Chef ${firstName}` : 'Chef'
-}
 
 function DishImage({
   url,
@@ -131,6 +109,8 @@ export function ChefCard({
     return (
       <article
         ref={(element) => onMountRef?.(chef.id, element)}
+        data-area="explore"
+        data-control="chef-card"
         className={`group relative flex overflow-hidden rounded-[18px] border bg-white transition ${outOfRangeClass} ${shellClass}`}
         onMouseEnter={() => onHover?.(chef.id)}
         onMouseLeave={() => onHover?.(null)}
@@ -214,6 +194,8 @@ export function ChefCard({
   return (
     <article
       ref={(element) => onMountRef?.(chef.id, element)}
+      data-area="explore"
+      data-control="chef-card"
       className={`group relative overflow-hidden rounded-[18px] border bg-white transition ${outOfRangeClass} ${shellClass}`}
       onMouseEnter={() => onHover?.(chef.id)}
       onMouseLeave={() => onHover?.(null)}

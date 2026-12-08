@@ -30,6 +30,7 @@ import {
   type ExploreEventBrief,
 } from '@/lib/exploreEventBrief'
 import { EventBriefModal } from './EventBriefModal'
+import { haversineDistanceKm } from '@/lib/geo'
 
 interface ExploreLayoutProps {
   chefs: ExploreChef[]
@@ -51,21 +52,6 @@ function inBBox(longitude: number, latitude: number, bbox: RegionBBox) {
   return longitude >= bbox[0] && longitude <= bbox[2] && latitude >= bbox[1] && latitude <= bbox[3]
 }
 
-function distanceKm(aLat: number, aLng: number, bLat: number, bLng: number) {
-  const toRad = (deg: number) => (deg * Math.PI) / 180
-  const r = 6371
-  const dLat = toRad(bLat - aLat)
-  const dLng = toRad(bLng - aLng)
-  const sinLat = Math.sin(dLat / 2)
-  const sinLng = Math.sin(dLng / 2)
-  const c =
-    2 *
-    Math.atan2(
-      Math.sqrt(sinLat * sinLat + Math.cos(toRad(aLat)) * Math.cos(toRad(bLat)) * sinLng * sinLng),
-      Math.sqrt(1 - (sinLat * sinLat + Math.cos(toRad(aLat)) * Math.cos(toRad(bLat)) * sinLng * sinLng))
-    )
-  return r * c
-}
 
 const EMBEDDED_BASE_PATH = '/explore2'
 
@@ -279,7 +265,7 @@ export function ExploreLayout({
     sortedChefs.forEach((chef) => {
       if (typeof chef.latitude !== 'number' || typeof chef.longitude !== 'number') return
       const radiusKm = getChefAvailabilityRadiusKm(chef)
-      const distance = distanceKm(chef.latitude, chef.longitude, targetLat, targetLng)
+      const distance = haversineDistanceKm(chef.latitude, chef.longitude, targetLat, targetLng)
       if (distance > radiusKm + EPSILON_KM) ids.add(chef.id)
     })
 
@@ -301,7 +287,7 @@ export function ExploreLayout({
       if (activeSearch.bbox) {
         return inBBox(chef.longitude, chef.latitude, activeSearch.bbox)
       }
-      return distanceKm(chef.latitude, chef.longitude, activeSearch.center[1], activeSearch.center[0]) <= 70
+      return haversineDistanceKm(chef.latitude, chef.longitude, activeSearch.center[1], activeSearch.center[0]) <= 70
     })
   }, [activeSearch, searchPin, sortedChefs, outOfRangeChefIdsSet])
 

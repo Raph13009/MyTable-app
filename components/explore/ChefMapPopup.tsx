@@ -6,6 +6,11 @@ import { useTranslation } from '@/hooks/useTranslation'
 import { trackEvent } from '@/lib/analytics/track'
 import { getOptimizedSupabaseImageUrl } from '@/lib/image-utils'
 import { resolveFullUrl } from '@/lib/navigation'
+import {
+  formatChefNameWithPrefix,
+  formatGuestsRange,
+  formatPrice,
+} from './formatChef'
 
 interface ChefMapPopupProps {
   chef: ExploreChef
@@ -19,33 +24,6 @@ interface ChefMapPopupProps {
   bottomSheet?: boolean
 }
 
-function formatPrice(price: number | null): string {
-  if (typeof price !== 'number' || !Number.isFinite(price)) return 'Prix sur demande'
-  return `${Math.round(price)}€`
-}
-
-function formatGuestsRange(
-  minGuests: number | null,
-  maxGuests: number | null,
-  locale: string
-): string {
-  const isFr = locale === 'fr'
-  if (typeof minGuests === 'number' && typeof maxGuests === 'number') {
-    return isFr ? `De ${minGuests} à ${maxGuests} personnes` : `From ${minGuests} to ${maxGuests} people`
-  }
-  if (typeof minGuests === 'number') {
-    return isFr ? `À partir de ${minGuests} personnes` : `From ${minGuests} people`
-  }
-  if (typeof maxGuests === 'number') {
-    return isFr ? `Jusqu'à ${maxGuests} personnes` : `Up to ${maxGuests} people`
-  }
-  return isFr ? 'Convives non précisés' : 'Guests not specified'
-}
-
-function formatChefNameWithPrefix(name: string): string {
-  const firstName = (name || '').trim().split(/\s+/)[0] || ''
-  return firstName ? `Chef ${firstName}` : 'Chef'
-}
 
 export function ChefMapPopup({
   chef,
