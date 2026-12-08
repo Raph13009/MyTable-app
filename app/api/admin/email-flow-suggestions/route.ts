@@ -30,8 +30,13 @@ async function requireAdmin() {
   return user
 }
 
+function table(admin: ReturnType<typeof createAdminClient>, name: string) {
+  // Table may be absent from generated Database types until types are regenerated.
+  return (admin as any).from(name)
+}
+
 async function resolveStore(admin: ReturnType<typeof createAdminClient>): Promise<StoreMode> {
-  const probe = await admin.from('email_flow_suggestions').select('id').limit(1)
+  const probe = await table(admin, 'email_flow_suggestions').select('id').limit(1)
   if (!probe.error) return 'table'
   // PGRST205 = table missing from schema cache
   return 'analytics'
@@ -74,8 +79,7 @@ export async function GET(request: Request) {
     const store = await resolveStore(admin)
 
     if (store === 'table') {
-      let query = admin
-        .from('email_flow_suggestions')
+      let query = table(admin, 'email_flow_suggestions')
         .select(
           'id, body, scenario, email_ref, status, created_by, created_at, resolved_at, admin_note'
         )
@@ -97,8 +101,7 @@ export async function GET(request: Request) {
       })
     }
 
-    const { data, error } = await admin
-      .from('analytics_events')
+    const { data, error } = await table(admin, 'analytics_events')
       .select('id, user_id, metadata, created_at')
       .eq('event_type', ANALYTICS_EVENT)
       .order('created_at', { ascending: false })
@@ -109,11 +112,9 @@ export async function GET(request: Request) {
       return NextResponse.json({ error: error.message }, { status: 500 })
     }
 
-    let suggestions = (data ?? []).map((row) =>
-      fromAnalyticsRow(row as Parameters<typeof fromAnalyticsRow>[0])
-    )
+    let suggestions = (data ?? []).map((row: any) => fromAnalyticsRow(row))
     if (status === 'open' || status === 'done' || status === 'dismissed') {
-      suggestions = suggestions.filter((s) => s.status === status)
+      suggestions = suggestions.filter((s: EmailFlowSuggestion) => s.status === status)
     }
 
     return NextResponse.json({ suggestions, store })
@@ -155,8 +156,7 @@ export async function POST(request: Request) {
     const store = await resolveStore(admin)
 
     if (store === 'table') {
-      const { data, error } = await admin
-        .from('email_flow_suggestions')
+      const { data, error } = await table(admin, 'email_flow_suggestions')
         .insert({
           body,
           scenario,
@@ -176,8 +176,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ suggestion: data as EmailFlowSuggestion, store }, { status: 201 })
     }
 
-    const { data, error } = await admin
-      .from('analytics_events')
+    const { data, error } = await table(admin, 'analytics_events')
       .insert({
         user_id: user.id,
         role: 'admin',
@@ -202,7 +201,7 @@ export async function POST(request: Request) {
 
     return NextResponse.json(
       {
-        suggestion: fromAnalyticsRow(data as Parameters<typeof fromAnalyticsRow>[0]),
+        suggestion: fromAnalyticsRow(data),
         store,
       },
       { status: 201 }
@@ -241,8 +240,7 @@ export async function PATCH(request: Request) {
       patch.resolved_at = status === 'open' ? null : new Date().toISOString()
       if (adminNote !== undefined) patch.admin_note = adminNote || null
 
-      const { data, error } = await admin
-        .from('email_flow_suggestions')
+      const { data, error } = await table(admin, 'email_flow_suggestions')
         .update(patch)
         .eq('id', id)
         .select(
@@ -257,8 +255,7 @@ export async function PATCH(request: Request) {
       return NextResponse.json({ suggestion: data as EmailFlowSuggestion, store })
     }
 
-    const existing = await admin
-      .from('analytics_events')
+    const existing = await table(admin, 'analytics_events')
       .select('id, user_id, metadata, created_at')
       .eq('id', id)
       .eq('event_type', ANALYTICS_EVENT)
@@ -276,8 +273,7 @@ export async function PATCH(request: Request) {
       ...(adminNote !== undefined ? { admin_note: adminNote || null } : {}),
     }
 
-    const { data, error } = await admin
-      .from('analytics_events')
+    const { data, error } = await table(admin, 'analytics_events')
       .update({ metadata: nextMeta })
       .eq('id', id)
       .select('id, user_id, metadata, created_at')
@@ -289,7 +285,7 @@ export async function PATCH(request: Request) {
     }
 
     return NextResponse.json({
-      suggestion: fromAnalyticsRow(data as Parameters<typeof fromAnalyticsRow>[0]),
+      suggestion: fromAnalyticsRow(data),
       store,
     })
   } catch (e) {
