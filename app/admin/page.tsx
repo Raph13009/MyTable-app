@@ -21,11 +21,20 @@ import AdminMessaging from '@/components/admin/AdminMessaging'
 import AdminChefs from '@/components/admin/AdminChefs'
 import AdminAnalytics from '@/components/admin/AdminAnalytics'
 import AdminEmails from '@/components/admin/AdminEmails'
+import AdminEmailSequences from '@/components/admin/AdminEmailSequences'
 import AdminReassign from '@/components/admin/AdminReassign'
 
 const ADMIN_UID = '8d154623-1aba-475c-9a7b-9ab39f3f84d2'
 
-const SECTIONS: AdminSection[] = ['overview', 'conversations', 'chefs', 'reassign', 'emails', 'analytics']
+const SECTIONS: AdminSection[] = [
+  'overview',
+  'conversations',
+  'chefs',
+  'reassign',
+  'emails',
+  'emailSequences',
+  'analytics',
+]
 
 function sectionFromUrl(): AdminSection {
   const raw = new URLSearchParams(window.location.search).get('section')
@@ -241,6 +250,7 @@ export default function AdminPage() {
         {pane('chefs', <AdminChefs />)}
         {pane('reassign', <AdminReassign />)}
         {pane('emails', <AdminEmails />)}
+        {pane('emailSequences', <AdminEmailSequences />)}
         {pane('analytics', <AdminAnalytics />)}
       </AdminShell>
     </ToastProvider>

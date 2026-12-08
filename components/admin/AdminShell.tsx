@@ -8,6 +8,7 @@ import {
   LayoutDashboard,
   LogOut,
   Mail,
+  Mails,
   Menu,
   MessageSquare,
   RefreshCw,
@@ -24,6 +25,7 @@ export type AdminSection =
   | 'chefs'
   | 'reassign'
   | 'emails'
+  | 'emailSequences'
   | 'analytics'
 
 type NavItem = { id: AdminSection; label: string; icon: typeof LayoutDashboard }
@@ -46,7 +48,10 @@ const NAV_GROUPS: Array<{ title: string; items: NavItem[] }> = [
   },
   {
     title: 'Outils',
-    items: [{ id: 'emails', label: 'E-mails', icon: Mail }],
+    items: [
+      { id: 'emails', label: 'E-mails', icon: Mail },
+      { id: 'emailSequences', label: 'Séquences e-mail', icon: Mails },
+    ],
   },
 ]
 
@@ -57,6 +62,7 @@ export const SECTION_LABELS: Record<AdminSection, string> = {
   reassign: 'Reprise',
   chefs: 'Chefs',
   emails: 'E-mails',
+  emailSequences: 'Séquences e-mail',
 }
 
 function Sidebar({

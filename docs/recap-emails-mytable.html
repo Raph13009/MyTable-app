@@ -1,0 +1,380 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>MyTable — Récapitulatif des emails transactionnels</title>
+  <style>
+    :root {
+      --yellow: #FBCF03;
+      --bg: #FCFCFA;
+      --ink: #141414;
+      --muted: #5c5c5c;
+      --line: rgba(0,0,0,.08);
+      --white: #fff;
+      --client: #e8f1ff;
+      --chef: #fff6d6;
+      --ops: #f2f2f0;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      line-height: 1.5;
+    }
+    header.brand {
+      background: var(--yellow);
+      border-bottom: 1px solid rgba(0,0,0,.15);
+      padding: 14px 20px;
+      text-align: center;
+      font-weight: 700;
+      letter-spacing: .02em;
+    }
+    main { max-width: 980px; margin: 0 auto; padding: 28px 20px 64px; }
+    h1 { font-size: clamp(1.6rem, 4vw, 2.2rem); margin: 0 0 8px; letter-spacing: -.02em; }
+    h2 { font-size: 1.15rem; margin: 28px 0 12px; }
+    .lead { color: var(--muted); margin: 0 0 20px; max-width: 62ch; }
+    .eyebrow { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .16em; color: var(--muted); margin-bottom: 8px; }
+    .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 20px 0; }
+    .stat { background: var(--white); border: 1px solid var(--line); border-radius: 16px; padding: 14px 16px; }
+    .stat b { display: block; font-size: 1.5rem; }
+    .stat span { font-size: 12px; color: var(--muted); }
+    .note {
+      background: #FFF9E6;
+      border: 1px solid #F0E2A0;
+      border-left: 3px solid var(--yellow);
+      border-radius: 12px;
+      padding: 12px 14px;
+      font-size: 14px;
+      margin: 16px 0 22px;
+    }
+    .toolbar {
+      display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+      background: var(--white); border: 1px solid var(--line); border-radius: 16px;
+      padding: 14px 16px; margin-bottom: 18px;
+    }
+    .toolbar label { font-size: 13px; font-weight: 600; margin-right: 4px; }
+    select {
+      font: inherit; font-size: 14px; padding: 8px 12px; border-radius: 10px;
+      border: 1px solid #d4d4d4; background: #fff; min-width: 220px;
+    }
+    .flow {
+      background: var(--white); border: 1px solid var(--line); border-radius: 16px;
+      padding: 16px 18px; margin-bottom: 22px;
+    }
+    .flow ol { margin: 8px 0 0; padding-left: 20px; }
+    .flow li { margin: 8px 0; }
+    .hidden { display: none !important; }
+    .card {
+      background: var(--white); border: 1px solid var(--line); border-radius: 16px;
+      padding: 16px 18px; margin-bottom: 10px;
+    }
+    .card-top { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 8px; }
+    .card h3 { margin: 0; font-size: 1rem; flex: 1; min-width: 160px; }
+    .pill {
+      display: inline-flex; align-items: center; border-radius: 999px;
+      padding: 3px 10px; font-size: 11px; font-weight: 700;
+    }
+    .pill.client { background: var(--client); }
+    .pill.chef { background: var(--chef); }
+    .pill.ops { background: var(--ops); }
+    .pill.time { background: #f0f0ee; color: #333; }
+    .subject { font-weight: 600; margin: 6px 0 4px; }
+    .subject-en { font-size: 13px; color: var(--muted); margin-bottom: 8px; }
+    .when { font-size: 14px; color: #333; }
+    table.cron { width: 100%; border-collapse: collapse; background: var(--white); border-radius: 16px; overflow: hidden; border: 1px solid var(--line); font-size: 14px; }
+    table.cron th, table.cron td { text-align: left; padding: 12px 14px; border-bottom: 1px solid var(--line); vertical-align: top; }
+    table.cron th { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); background: #f7f7f4; }
+    .rules { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 8px; }
+    .rules .card ul { margin: 8px 0 0; padding-left: 18px; }
+    footer { margin-top: 28px; font-size: 12px; color: var(--muted); }
+    @media (max-width: 720px) {
+      .stats { grid-template-columns: 1fr 1fr; }
+      .rules { grid-template-columns: 1fr; }
+    }
+    @media print {
+      .toolbar { break-inside: avoid; }
+      .card { break-inside: avoid; }
+      header.brand { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    }
+  </style>
+</head>
+<body>
+  <header class="brand">MyTable · Guide client</header>
+  <main>
+    <p class="eyebrow">Emails transactionnels</p>
+    <h1>Récapitulatif des emails MyTable</h1>
+    <p class="lead">
+      Qui reçoit quoi, et à quel moment, selon les parcours de réservation.
+      Choisissez un scénario ci-dessous pour n’afficher que les emails concernés.
+    </p>
+
+    <div class="stats">
+      <div class="stat"><b id="stat-total">—</b><span>Emails actifs</span></div>
+      <div class="stat"><b id="stat-client">—</b><span>Vers le client</span></div>
+      <div class="stat"><b id="stat-chef">—</b><span>Vers le chef</span></div>
+      <div class="stat"><b id="stat-ops">—</b><span>Vers Ops MyTable</span></div>
+    </div>
+
+    <div class="note">
+      <strong>À retenir :</strong> le chef principal a <strong>3 heures</strong> d’exclusivité.
+      Passé ce délai (ou en cas de refus), MyTable contacte les chefs annexés ou prend le relais.
+      Le formulaire global n’envoie pas d’email au client à la soumission s’il y a des chefs contactés.
+      Il n’y a plus de relance email automatique au chef à J+1 (alerte Ops uniquement).
+    </div>
+
+    <div class="toolbar">
+      <label for="scenario">Scénario</label>
+      <select id="scenario">
+        <option value="all">Tous les emails</option>
+        <option value="direct">Réservation chef (directe)</option>
+        <option value="annex">Chefs annexés / course</option>
+        <option value="global">Formulaire global</option>
+        <option value="accept">Acceptation chef</option>
+        <option value="relay">Relais MyTable</option>
+        <option value="chat">Chat &amp; menu</option>
+        <option value="validate">Validation offre / paiement</option>
+        <option value="cron">Rappels &amp; jobs planifiés</option>
+      </select>
+      <span id="visible-count" style="font-size:13px;color:var(--muted);margin-left:auto"></span>
+    </div>
+
+    <div id="flow" class="flow hidden"></div>
+
+    <h2>Catalogue des emails</h2>
+    <div id="catalog"></div>
+
+    <h2>Planning automatique</h2>
+    <table class="cron">
+      <thead>
+        <tr><th>Job</th><th>Quand</th><th>Effet</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Inactivité chef</td>
+          <td>Tous les jours · 09:00</td>
+          <td>Email Ops si une demande est encore en attente depuis la veille (pas d’email au chef)</td>
+        </tr>
+        <tr>
+          <td>Paiement post-événement</td>
+          <td>Tous les jours · 10:00</td>
+          <td>Email Ops le lendemain de l’événement (montant à verser au chef)</td>
+        </tr>
+        <tr>
+          <td>Conversation inactive</td>
+          <td>Tous les jours · 11:00</td>
+          <td>Email client si aucun chat depuis 48 h (une seule fois)</td>
+        </tr>
+        <tr>
+          <td>Fenêtre d’exclusivité 3 h</td>
+          <td>Toutes les heures</td>
+          <td>Expire le délai chef principal → contacte les annexes ou déclenche le relais</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <div class="rules">
+      <div class="card">
+        <h3>Règles simples</h3>
+        <ul>
+          <li><strong>3 heures</strong> pour le chef choisi en premier.</li>
+          <li><strong>Annexes / global :</strong> jusqu’à 2 acceptations candidates (sauf reprise manuelle Ops).</li>
+          <li><strong>Relais :</strong> email client + alerte Ops pour trouver jusqu’à 2 profils.</li>
+          <li><strong>Formulaire global :</strong> Ops seulement si aucun chef ne matche.</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3>Hors catalogue MyTable</h3>
+        <ul>
+          <li>Mot de passe oublié : email géré par Supabase Auth.</li>
+          <li>Inscription : pas d’email de bienvenue (compte confirmé tout de suite).</li>
+        </ul>
+      </div>
+    </div>
+
+    <footer>
+      Document GuideMyTable · partageable (HTML autonome) · synthèse basée sur le comportement actuel de la plateforme.
+      Astuce : ouvrez ce fichier dans un navigateur, ou exportez en PDF via Imprimer → Enregistrer au format PDF.
+    </footer>
+  </main>
+
+  <script>
+    const EMAILS = [
+      { id: '1', name: 'Confirmation de demande', audience: 'Client', timing: 'Immédiat',
+        subjectFr: 'Votre demande de réservation a été transmise au Chef avec succès',
+        when: 'Dès la soumission d’une réservation sur un chef précis.',
+        scenarios: ['direct'] },
+      { id: '2', name: 'Nouvelle demande exclusive', audience: 'Chef', timing: 'Immédiat',
+        subjectFr: 'Demande exclusive : {Prénom Nom} vous a choisi comme chef',
+        when: 'En même temps que la confirmation client. Priorité sous 3 heures. Les chefs annexés ne sont pas contactés à ce stade.',
+        scenarios: ['direct'] },
+      { id: '3', name: 'Nouvelle demande (Ops)', audience: 'Ops MyTable', timing: 'Immédiat',
+        subjectFr: 'Nouvelle demande de réservation',
+        when: 'Copie Ops de chaque réservation chef directe.',
+        scenarios: ['direct'] },
+      { id: '4', name: 'Remplacement prioritaire / matching', audience: 'Chef', timing: 'Immédiat',
+        subjectFr: 'Remplacement prioritaire - demande de réservation',
+        when: 'Envoyé aux chefs de second rideau : annexes après refus/timeout 3 h ; matching formulaire global (jusqu’à 3) ; reprise manuelle Ops (1–2 chefs).',
+        scenarios: ['annex', 'global', 'relay'] },
+      { id: '5', name: 'Demande globale sans match', audience: 'Ops MyTable', timing: 'Immédiat',
+        subjectFr: '[MyTable] Demande globale sans chef — {ville}',
+        when: 'Formulaire global : aucun chef ne matche. Pas d’email client à la soumission dans ce cas.',
+        scenarios: ['global'] },
+      { id: '6', name: 'Relais MyTable', audience: 'Client', timing: 'Immédiat',
+        subjectFr: 'Nous prenons le relais pour votre demande !',
+        subjectEn: "We're taking over your request!",
+        when: 'Refus/expiration du chef principal sans annexes, ou échec de tous les chefs du groupe.',
+        scenarios: ['relay', 'annex', 'global'] },
+      { id: '7', name: 'Relais à prendre (Ops)', audience: 'Ops MyTable', timing: 'Immédiat',
+        subjectFr: '[MyTable] Relais à prendre — demande {id}',
+        when: 'Même moment que le relais client : alerte pour sélectionner jusqu’à 2 profils.',
+        scenarios: ['relay', 'annex', 'global'] },
+      { id: '8a', name: 'Acceptation — parcours chef', audience: 'Client', timing: 'Immédiat',
+        subjectFr: 'Réservation acceptée', subjectEn: 'Booking accepted',
+        when: 'Le chef (principal ou annexé) accepte via le lien de décision.',
+        scenarios: ['accept', 'direct', 'annex'] },
+      { id: '8b', name: 'Acceptation — formulaire global', audience: 'Client', timing: 'Immédiat',
+        subjectFr: 'Un chef est disponible pour votre événement !',
+        subjectEn: 'A chef is available for your event!',
+        when: 'Un chef matché via le formulaire global accepte (contenu enrichi).',
+        scenarios: ['accept', 'global'] },
+      { id: '8c', name: 'Acceptation — reprise manuelle', audience: 'Client', timing: 'Immédiat',
+        subjectFr: 'Bonne nouvelle, nous avons trouvé votre chef !',
+        subjectEn: 'Great news — we found your chef!',
+        when: 'Après relais Ops, un chef réassigné manuellement accepte.',
+        scenarios: ['accept', 'relay'] },
+      { id: '9', name: 'Offre validée', audience: 'Client', timing: 'Immédiat',
+        subjectFr: 'Votre réservation est confirmée – paiement à venir',
+        when: 'Le client valide l’offre du chef. Lien de paiement annoncé sous 24 h.',
+        scenarios: ['validate'] },
+      { id: '10', name: 'Offre validée (Ops)', audience: 'Ops MyTable', timing: 'Immédiat',
+        subjectFr: 'Nouvelle offre validée !',
+        when: 'Action Ops : envoyer le lien de paiement (après commission 15 %).',
+        scenarios: ['validate'] },
+      { id: '11', name: 'Finaliser — chef à demeure', audience: 'Ops MyTable', timing: 'Immédiat',
+        subjectFr: '[Action requise] Lien de paiement à envoyer - {client}',
+        when: 'Le client clique « Finaliser » sur une prestation chef à demeure.',
+        scenarios: ['validate'] },
+      { id: '12', name: 'Annulation', audience: 'Client', timing: 'Immédiat',
+        subjectFr: 'Réservation annulée',
+        when: 'Annulation client ou chef (si pas déjà validée par le client).',
+        scenarios: ['direct', 'annex', 'global'] },
+      { id: '13', name: 'Annulation (chef)', audience: 'Chef', timing: 'Immédiat',
+        subjectFr: 'Réservation annulée',
+        when: 'Notification chef que la demande est close.',
+        scenarios: ['direct', 'annex', 'global'] },
+      { id: '14', name: 'Menu mis à jour', audience: 'Client', timing: 'Immédiat',
+        subjectFr: 'Votre menu a été mis à jour',
+        when: 'Le chef enregistre une mise à jour de menu / prestation.',
+        scenarios: ['chat'] },
+      { id: '15', name: 'Nouveau message', audience: 'Client', timing: 'Immédiat',
+        subjectFr: 'Nouveau message de {expéditeur}',
+        when: 'Quand le chef écrit dans le chat.',
+        scenarios: ['chat'] },
+      { id: '15b', name: 'Nouveau message (chef)', audience: 'Chef', timing: 'Immédiat',
+        subjectFr: 'Nouveau message de {expéditeur}',
+        when: 'Quand le client écrit dans le chat.',
+        scenarios: ['chat'] },
+      { id: '16', name: 'Inactivité chef J+1', audience: 'Ops MyTable', timing: 'J+1',
+        subjectFr: "Inactivité d'un chef - {chef} n'a pas répondu à {client}",
+        when: 'Job 09:00 : demandes encore en attente créées la veille. Pas d’email au chef.',
+        scenarios: ['cron', 'direct', 'annex', 'global'] },
+      { id: '17', name: 'Conversation inactive 48 h', audience: 'Client', timing: '48 h',
+        subjectFr: 'MyTable — Votre conversation vous attend',
+        when: 'Job 11:00 : une seule fois si aucun chat depuis 48 h.',
+        scenarios: ['cron', 'chat'] },
+      { id: '18', name: 'Paiement chef après événement', audience: 'Ops MyTable', timing: 'Après événement',
+        subjectFr: 'Paiement chef requis - {chef} - {client}',
+        when: 'Job 10:00, le lendemain de la fin d’événement.',
+        scenarios: ['cron', 'validate'] },
+    ];
+
+    const FLOWS = {
+      direct: {
+        title: 'Parcours — réservation sur un chef',
+        steps: [
+          'Le client réserve le chef A → emails confirmation client + demande exclusive chef (3 h) + copie Ops.',
+          'A accepte → email « Réservation acceptée » au client.',
+          'A refuse sans annexes → relais client + alerte Ops.',
+          'A refuse avec annexes → chaque annexé reçoit « Remplacement prioritaire » (course 3 h).',
+          'Silence 3 h de A → même logique (annexes ou relais) via le job horaire.',
+          'Ensuite selon le cas : messages chat, menu, validation offre, annulation, rappels planifiés.',
+        ],
+      },
+      annex: {
+        title: 'Parcours — chefs annexés',
+        steps: [
+          'Les annexes ne sont jamais emailés à la création de la demande.',
+          'Ils sont contactés seulement après refus ou timeout 3 h du chef principal.',
+          'Chacun reçoit le mail « Remplacement prioritaire ».',
+          'Si tous échouent → relais MyTable (client + Ops).',
+        ],
+      },
+      global: {
+        title: 'Parcours — formulaire global',
+        steps: [
+          'Soumission avec match : pas d’email client à cet instant.',
+          '0 chef → email Ops uniquement.',
+          '1 à 3 chefs → mail « Remplacement prioritaire » à chacun.',
+          'Acceptation → « Un chef est disponible pour votre événement ! ».',
+          'Échec du groupe → relais client + Ops.',
+        ],
+      },
+      relay: {
+        title: 'Parcours — relais & reprise manuelle',
+        steps: [
+          'Relais automatique : email client + alerte Ops.',
+          'Ops choisit 1–2 chefs → mail remplacement (sans copy « course »).',
+          'Acceptation → « Bonne nouvelle, nous avons trouvé votre chef ! ».',
+        ],
+      },
+    };
+
+    function pillClass(audience) {
+      if (audience === 'Client') return 'client';
+      if (audience === 'Chef') return 'chef';
+      return 'ops';
+    }
+
+    function render() {
+      const scenario = document.getElementById('scenario').value;
+      const list = scenario === 'all' ? EMAILS : EMAILS.filter(e => e.scenarios.includes(scenario));
+      const catalog = document.getElementById('catalog');
+      catalog.innerHTML = list.map(e => `
+        <article class="card">
+          <div class="card-top">
+            <span class="pill time">#${e.id.replace(/[a-z]/g,'')} · ${e.timing}</span>
+            <span class="pill ${pillClass(e.audience)}">${e.audience}</span>
+            <h3>${e.name}</h3>
+          </div>
+          <div class="subject">${e.subjectFr}</div>
+          ${e.subjectEn ? `<div class="subject-en">EN · ${e.subjectEn}</div>` : ''}
+          <div class="when">${e.when}</div>
+        </article>
+      `).join('');
+
+      document.getElementById('visible-count').textContent =
+        scenario === 'all' ? `${list.length} emails` : `${list.length} email${list.length > 1 ? 's' : ''} pour ce scénario`;
+
+      const flowEl = document.getElementById('flow');
+      const flow = FLOWS[scenario];
+      if (flow) {
+        flowEl.classList.remove('hidden');
+        flowEl.innerHTML = `<strong>${flow.title}</strong><ol>${flow.steps.map(s => `<li>${s}</li>`).join('')}</ol>`;
+      } else {
+        flowEl.classList.add('hidden');
+        flowEl.innerHTML = '';
+      }
+    }
+
+    document.getElementById('stat-total').textContent = String(EMAILS.length);
+    document.getElementById('stat-client').textContent = String(EMAILS.filter(e => e.audience === 'Client').length);
+    document.getElementById('stat-chef').textContent = String(EMAILS.filter(e => e.audience === 'Chef').length);
+    document.getElementById('stat-ops').textContent = String(EMAILS.filter(e => e.audience === 'Ops MyTable').length);
+    document.getElementById('scenario').addEventListener('change', render);
+    render();
+  </script>
+</body>
+</html>

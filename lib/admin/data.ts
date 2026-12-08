@@ -97,6 +97,7 @@ export const adminKeys = {
   chefs: 'admin:chefs',
   exhausted: 'admin:exhausted',
   emails: 'admin:emails',
+  emailFlowSuggestions: 'admin:email-flow-suggestions',
   overview: 'admin:analytics:week',
   analytics: (period: string, start = '', end = '') =>
     period === 'custom' ? `admin:analytics:custom:${start}:${end}` : `admin:analytics:${period}`,
