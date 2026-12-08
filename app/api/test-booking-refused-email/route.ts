@@ -1,12 +1,17 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { sendEmail, emailTemplates, emailSubjects } from '@/lib/email'
+import { sendEmail } from '@/lib/email'
+import {
+  buildBookingRelayTakeoverToClientHtml,
+  getBookingRelayTakeoverSubject,
+} from '@/lib/bookingRelayTakeoverEmail'
 import { getBaseUrl } from '@/lib/utils'
 
 export const dynamic = 'force-dynamic'
 
 /**
- * Envoie un email de test « demande refusée par le chef » (template client).
+ * Envoie un email de test « Nous prenons le relais » (refus / expiration).
  * Protégé comme les crons si CRON_SECRET est défini.
+ * Query: ?to=...&lang=en
  */
 export async function GET(request: NextRequest) {
   try {
@@ -23,6 +28,7 @@ export async function GET(request: NextRequest) {
 
     const to =
       request.nextUrl.searchParams.get('to')?.trim() || 'raphaellevy027@gmail.com'
+    const lang = request.nextUrl.searchParams.get('lang')?.trim() === 'en' ? 'en' : 'fr'
     const baseUrl = getBaseUrl()
 
     /** Optionnel : expéditeur explicite (sinon RESEND_FROM ou contact@guidemytable.fr). */
@@ -30,14 +36,16 @@ export async function GET(request: NextRequest) {
 
     await sendEmail({
       to,
-      subject: emailSubjects.bookingRefusedToClient,
-      html: emailTemplates.bookingRefusedToClient('Raphael', 'Marie', baseUrl),
+      subject: getBookingRelayTakeoverSubject(lang),
+      html: buildBookingRelayTakeoverToClientHtml('Raphael', baseUrl, lang),
       ...(testFrom ? { from: testFrom } : {}),
     })
 
     return NextResponse.json({
       success: true,
       to,
+      lang,
+      subject: getBookingRelayTakeoverSubject(lang),
       from: testFrom || process.env.RESEND_FROM || 'MyTable <contact@guidemytable.fr>',
     })
   } catch (e: unknown) {

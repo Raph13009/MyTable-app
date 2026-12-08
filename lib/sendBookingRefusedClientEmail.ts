@@ -1,13 +1,11 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { sendEmail, emailTemplates, emailSubjects } from '@/lib/email'
-import { findNearbyChefSuggestions } from '@/lib/nearbyChefSuggestions'
-import { persistBookingEventCoordinates, resolveBookingEventCoordinates } from '@/lib/bookingEventLocation'
+import { sendBookingRelayTakeoverEmail } from '@/lib/sendBookingRelayTakeoverEmail'
 
 type AdminClient = SupabaseClient
 
 /**
  * Email client après refus sans chef fallback contacté.
- * Si des chefs à proximité existent, propose jusqu'à 3 profils avec liens de réservation.
+ * Mutualisé avec l’expiration (#34) : trame unique « Nous prenons le relais ».
  */
 export async function sendBookingRefusedClientEmail(
   supabase: AdminClient,
@@ -15,6 +13,7 @@ export async function sendBookingRefusedClientEmail(
     id: string
     chef_id: string
     first_name?: string | null
+    last_name?: string | null
     email: string
     fallback_enabled?: boolean
     event_latitude?: number | null
@@ -22,44 +21,11 @@ export async function sendBookingRefusedClientEmail(
     full_address?: string | null
     city?: string | null
     postal_code?: string | null
+    booking_date?: string | null
+    notes?: string | null
   },
-  chefFirstName: string,
+  _chefFirstName: string,
   baseUrl: string
 ): Promise<void> {
-  const clientFirstName = booking.first_name || ''
-  let nearbyChefs: Awaited<ReturnType<typeof findNearbyChefSuggestions>> = []
-
-  const coords = await resolveBookingEventCoordinates(booking)
-  if (coords && booking.event_latitude == null && booking.event_longitude == null) {
-    await persistBookingEventCoordinates(supabase, booking.id, coords)
-  }
-  if (coords) {
-    nearbyChefs = await findNearbyChefSuggestions(supabase, {
-      latitude: coords.latitude,
-      longitude: coords.longitude,
-      excludeChefId: booking.chef_id,
-      limit: 3,
-      baseUrl,
-    })
-  }
-
-  if (nearbyChefs.length > 0) {
-    await sendEmail({
-      to: booking.email,
-      subject: emailSubjects.bookingRefusedNearbyChefsToClient,
-      html: emailTemplates.bookingRefusedNearbyChefsToClient(
-        clientFirstName,
-        chefFirstName,
-        nearbyChefs,
-        baseUrl
-      ),
-    })
-    return
-  }
-
-  await sendEmail({
-    to: booking.email,
-    subject: emailSubjects.bookingRefusedToClient,
-    html: emailTemplates.bookingRefusedToClient(clientFirstName, chefFirstName, baseUrl),
-  })
+  await sendBookingRelayTakeoverEmail(supabase, booking, baseUrl)
 }
