@@ -17,8 +17,9 @@ const messages: Record<Locale, Messages> = {
  * Usage: const t = useTranslation()
  * t('common.loading') => "Chargement..." (fr) or "Loading..." (en)
  */
-export function useTranslation() {
-  const [locale, setLocaleState] = useState<Locale>('fr')
+export function useTranslation(options?: { initialLocale?: Locale }) {
+  // Prefer server-provided locale (e.g. ?lang= from WordPress) to avoid FR flash before hydration.
+  const [locale, setLocaleState] = useState<Locale>(options?.initialLocale ?? 'fr')
 
   // Sync with URL/localStorage changes (other tabs) and custom events (same tab)
   useEffect(() => {

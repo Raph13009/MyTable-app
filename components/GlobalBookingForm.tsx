@@ -23,15 +23,22 @@ import {
   GLOBAL_SERVICE_COPY,
   type GlobalServiceSlug,
 } from '@/lib/globalBookingRoutes'
+import type { Locale } from '@/lib/i18n'
 
 type GlobalBookingFormProps = {
   serviceSlug: GlobalServiceSlug
+  initialLocale?: Locale
 }
 
-export default function GlobalBookingForm({ serviceSlug }: GlobalBookingFormProps) {
+export default function GlobalBookingForm({
+  serviceSlug,
+  initialLocale,
+}: GlobalBookingFormProps) {
   const copy = GLOBAL_SERVICE_COPY[serviceSlug]
   const serviceType = copy.serviceType
-  const { t, locale } = useTranslation()
+  const { t, locale } = useTranslation(
+    initialLocale ? { initialLocale } : undefined
+  )
   const router = useRouter()
 
   // Step 1 = détails, step 2 = compte (le service est déjà fixé par l’URL)
