@@ -53,6 +53,10 @@ if [ -f "$ROOT_DIR/supabase/migrations/038_menu_photo_sort.sql" ]; then
   echo "Ensuring menu photo + sort_order columns..."
   psql_run < "$ROOT_DIR/supabase/migrations/038_menu_photo_sort.sql" >/dev/null
 fi
+if [ -f "$ROOT_DIR/supabase/migrations/039_email_flow_suggestions.sql" ]; then
+  echo "Ensuring email_flow_suggestions table..."
+  psql_run < "$ROOT_DIR/supabase/migrations/039_email_flow_suggestions.sql" >/dev/null
+fi
 # 037 resets the admin reprise queue — apply only once intentionally (not on every bootstrap).
 
 # Grant the PostgREST roles access to the public schema. Hosted Supabase wires
