@@ -10,8 +10,17 @@ import {
   isOpenForAdminReprise,
   isReassignCloneNotes,
 } from '../adminReprise'
+import {
+  MANUAL_REASSIGN_MAX_ACCEPTED,
+  MANUAL_REASSIGN_MAX_CHEFS,
+} from '../manualReassign'
 
 describe('adminReprise', () => {
+  it('allows both manually reassigned chefs to accept', () => {
+    assert.equal(MANUAL_REASSIGN_MAX_CHEFS, 2)
+    assert.equal(MANUAL_REASSIGN_MAX_ACCEPTED, 2)
+  })
+
   it('detects clone vs reassigned markers', () => {
     assert.equal(isReassignCloneNotes('hello\n[[mt:reassign]]'), true)
     assert.equal(isAlreadyReassignedNotes('x\n[[mt:reassigned:abc]]'), true)

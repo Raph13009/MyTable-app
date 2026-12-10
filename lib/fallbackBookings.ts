@@ -576,7 +576,7 @@ export async function resolveFallbackAcceptClaim(
       ? MANUAL_REASSIGN_MAX_ACCEPTED
       : GLOBAL_MAX_ACCEPTED
     : FALLBACK_MAX_ACCEPTED_CANDIDATES
-  // Global (#37) / reprise (#21) : parallèle, 1er acceptant — pas de fenêtre exclusive « primary ».
+  // Global (#37) : 1er accept. Reprise (#21) : jusqu’à 2 accepts. Pas de fenêtre exclusive « primary ».
   const isPrimaryExclusive = !booking.fallback_previous_booking_id && !isFirstAcceptWins
 
   if (isPrimaryExclusive) {
