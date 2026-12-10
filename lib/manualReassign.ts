@@ -1,8 +1,8 @@
-/** #21 — reprise admin d’une demande épuisée (1–2 chefs, 1er acceptant). */
+/** #21 — reprise admin d’une demande épuisée (1–2 chefs, jusqu’à 2 accepts). */
 
 export const MANUAL_REASSIGN_MARKER = '[[mt:reassign]]'
 export const MANUAL_REASSIGN_MAX_CHEFS = 2
-export const MANUAL_REASSIGN_MAX_ACCEPTED = 1
+export const MANUAL_REASSIGN_MAX_ACCEPTED = 2
 
 export function isManualReassignNotes(notes: string | null | undefined): boolean {
   return typeof notes === 'string' && notes.includes(MANUAL_REASSIGN_MARKER)

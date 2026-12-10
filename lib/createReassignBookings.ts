@@ -19,7 +19,7 @@ type AdminClient = SupabaseClient<Database>
 type ChefRow = { id: string; name: string; email: string | null }
 
 /**
- * #21 — clone une demande épuisée vers 1–2 chefs (parallèle, 1er accept).
+ * #21 — clone une demande épuisée vers 1–2 chefs (parallèle, jusqu’à 2 accepts).
  */
 export async function createReassignBookingsForChefs(
   supabase: AdminClient,
@@ -184,7 +184,11 @@ export async function createReassignBookingsForChefs(
             acceptUrl,
             refuseUrl,
             baseUrl,
-            { omitCountdown: true, omitRaceParagraphs: true }
+            {
+              omitCountdown: true,
+              // 2 chefs → mêmes règles que le backup broadcast (2 candidats).
+              omitRaceParagraphs: chefs.length < 2,
+            }
           ),
         })
       } catch (e) {
