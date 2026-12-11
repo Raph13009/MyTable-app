@@ -12,7 +12,7 @@ import {
   withManualReassignMarker,
   stripManualReassignMarker,
 } from '@/lib/manualReassign'
-import { stripGlobalMarker } from '@/lib/globalBooking'
+import { estimateBookingAmount, stripGlobalMarker } from '@/lib/globalBooking'
 
 type AdminClient = SupabaseClient<Database>
 
@@ -154,6 +154,18 @@ export async function createReassignBookingsForChefs(
     const refuseUrl = `${baseUrl}/decision?token=${refuseToken}&action=refuse`
     const chefFirst = (chef.name || 'Chef').split(' ')[0]
 
+    const estimate = estimateBookingAmount({
+      serviceType: sourceBooking.service_type,
+      budget: sourceBooking.budget,
+      guestsCount: sourceBooking.guests_count,
+      totalPrice: sourceBooking.total_price,
+      daysCount: Array.isArray(sourceBooking.selected_dates)
+        ? sourceBooking.selected_dates.length
+        : 0,
+      isPriceCustom: sourceBooking.is_price_custom,
+    })
+    const isHomeChef = sourceBooking.service_type === 'mise_en_demeure'
+
     const bookingDetails: any = {
       firstName: sourceBooking.first_name,
       lastName: sourceBooking.last_name,
@@ -165,8 +177,9 @@ export async function createReassignBookingsForChefs(
       guestsCount: sourceBooking.guests_count,
       childrenCount: sourceBooking.children_count || 0,
       notes: stripGlobalMarker(stripManualReassignMarker(notes)),
-      budgetPerPerson: sourceBooking.budget,
-      estimatedTotalPrice: sourceBooking.total_price || sourceBooking.budget,
+      budgetPerPerson: isHomeChef ? null : estimate.unitPrice,
+      pricePerDay: isHomeChef ? estimate.unitPrice : null,
+      estimatedTotalPrice: estimate.estimatedTotal,
       bookingDate: sourceBooking.booking_date
         ? formatDateForDisplay(sourceBooking.booking_date, 'fr-FR')
         : null,

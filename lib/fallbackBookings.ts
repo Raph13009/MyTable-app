@@ -7,7 +7,7 @@ import { sendEmail, emailTemplates, emailSubjects } from '@/lib/email'
 import { getServiceTypeLabel } from '@/lib/i18n/constants'
 import { formatDateForDisplay } from '@/lib/dateUtils'
 import { notifyChefFallbackBookingWhatsApp } from '@/lib/whatsapp'
-import { GLOBAL_MAX_ACCEPTED, isGlobalBookingNotes } from '@/lib/globalBooking'
+import { estimateBookingAmount, GLOBAL_MAX_ACCEPTED, isGlobalBookingNotes } from '@/lib/globalBooking'
 import { isManualReassignNotes, MANUAL_REASSIGN_MAX_ACCEPTED } from '@/lib/manualReassign'
 
 type AdminClient = SupabaseClient<Database>
@@ -263,8 +263,17 @@ async function buildBookingDetailsForChefEmail(
         : null
     bookingDetails.menuName = selectedMenuName
     bookingDetails.menuPricePerPerson = selectedMenuPrice
-    if (selectedMenuPrice && currentBooking.guests_count) {
-      bookingDetails.estimatedTotalPrice = Number(selectedMenuPrice) * Number(currentBooking.guests_count)
+    const repasEstimate = estimateBookingAmount({
+      serviceType: 'repas_domicile',
+      budget: currentBooking.budget,
+      guestsCount: currentBooking.guests_count,
+      menuPricePerPerson: selectedMenuPrice,
+    })
+    if (!selectedMenuPrice && repasEstimate.unitPrice) {
+      bookingDetails.budgetPerPerson = repasEstimate.unitPrice
+    }
+    if (repasEstimate.estimatedTotal) {
+      bookingDetails.estimatedTotalPrice = repasEstimate.estimatedTotal
     }
   } else if (currentBooking.service_type === 'cours_cuisine') {
     bookingDetails.bookingDate = currentBooking.booking_date

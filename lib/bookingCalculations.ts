@@ -60,7 +60,15 @@ export function calculateBookingTotal(
       }
       const safeMenuPrice = normalizeNumber(menuPrice)
       const safeGuestsCount = normalizeNumber(guestsCount)
-      return safeMenuPrice * safeGuestsCount + extrasTotal
+      if (safeMenuPrice > 0) {
+        return safeMenuPrice * safeGuestsCount + extrasTotal
+      }
+      // Demande globale : pas de menu, le budget client est un prix par personne.
+      const safeBudget = normalizeNumber(budget)
+      if (safeBudget > 0 && safeGuestsCount > 0) {
+        return safeBudget * safeGuestsCount + extrasTotal
+      }
+      return extrasTotal
     }
 
     case 'cours_cuisine': {

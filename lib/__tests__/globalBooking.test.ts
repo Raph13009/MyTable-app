@@ -2,6 +2,7 @@ import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   budgetRankScore,
+  estimateBookingAmount,
   guestsRankScore,
   selectTopGlobalChefs,
   validateGlobalBudget,
@@ -12,6 +13,8 @@ import {
   isGlobalBookingNotes,
   GLOBAL_BUDGET_FLOOR_EUR,
 } from '../globalBooking'
+import { emailTemplates } from '../email'
+import { calculateBookingTotal } from '../bookingCalculations'
 
 describe('globalBooking', () => {
   it('validates service thresholds', () => {
@@ -96,5 +99,109 @@ describe('globalBooking', () => {
   it('scores guests fit', () => {
     assert.equal(guestsRankScore(6, 2, 12), 0)
     assert.ok(guestsRankScore(1, 4, 10) > 0)
+  })
+})
+
+describe('estimateBookingAmount', () => {
+  it('multiplies the per-person budget by guests for a home meal', () => {
+    const estimate = estimateBookingAmount({
+      serviceType: 'repas_domicile',
+      budget: 70,
+      guestsCount: 10,
+    })
+    assert.equal(estimate.unitPrice, 70)
+    assert.equal(estimate.estimatedTotal, 700)
+  })
+
+  it('multiplies the per-person budget by guests for a cooking class', () => {
+    const estimate = estimateBookingAmount({
+      serviceType: 'cours_cuisine',
+      budget: 60,
+      guestsCount: 8,
+    })
+    assert.equal(estimate.estimatedTotal, 480)
+  })
+
+  it('prefers the menu price over the client budget', () => {
+    const estimate = estimateBookingAmount({
+      serviceType: 'repas_domicile',
+      budget: 70,
+      guestsCount: 4,
+      menuPricePerPerson: 85,
+    })
+    assert.equal(estimate.unitPrice, 85)
+    assert.equal(estimate.estimatedTotal, 340)
+  })
+
+  it('keeps a custom price as a final total', () => {
+    const estimate = estimateBookingAmount({
+      serviceType: 'repas_domicile',
+      budget: 70,
+      guestsCount: 10,
+      totalPrice: 900,
+      isPriceCustom: true,
+    })
+    assert.equal(estimate.estimatedTotal, 900)
+  })
+
+  it('multiplies the daily rate for a private chef', () => {
+    const estimate = estimateBookingAmount({
+      serviceType: 'mise_en_demeure',
+      budget: 250,
+      totalPrice: 250,
+      daysCount: 3,
+      guestsCount: 6,
+    })
+    assert.equal(estimate.unitPrice, 250)
+    assert.equal(estimate.estimatedTotal, 750)
+  })
+})
+
+describe('global booking chef email', () => {
+  it('shows the per-person budget and the multiplied total', () => {
+    const estimate = estimateBookingAmount({
+      serviceType: 'repas_domicile',
+      budget: 70,
+      guestsCount: 10,
+    })
+    const html = emailTemplates.bookingReplacementRequestToChef(
+      'Nora',
+      {
+        firstName: 'Nora',
+        lastName: 'Tabet',
+        serviceType: 'repas_domicile',
+        serviceTypeLabel: 'Repas à domicile',
+        guestsCount: 10,
+        childrenCount: 0,
+        city: 'Marseille',
+        postalCode: '13880',
+        budgetPerPerson: estimate.unitPrice,
+        estimatedTotalPrice: estimate.estimatedTotal,
+        bookingDate: '31 décembre 2026',
+        notes: 'Reprise admin depuis 453ba69e',
+      },
+      'https://example.com/accept',
+      'https://example.com/refuse',
+      'https://example.com',
+      { omitCountdown: true, omitRaceParagraphs: true }
+    )
+    assert.match(html, /Budget par personne :<\/strong> 70\.00 €/)
+    assert.match(html, /Budget total estimé :<\/strong> 700\.00 €/)
+    assert.match(html, /Prix par personne :<\/strong> 70\.00 €/)
+    assert.match(html, /Prix total de la prestation :<\/strong> 700\.00 €/)
+    assert.doesNotMatch(html, /non communiqué/)
+  })
+})
+
+describe('calculateBookingTotal global meal', () => {
+  it('uses budget × guests when the meal has no menu yet', () => {
+    assert.equal(
+      calculateBookingTotal('repas_domicile', {
+        menuPrice: 0,
+        budget: 70,
+        guestsCount: 10,
+      }),
+      700
+    )
   })
 })

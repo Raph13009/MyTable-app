@@ -167,3 +167,67 @@ export function selectTopGlobalChefs(
 ) {
   return rankGlobalChefs(candidates, input).slice(0, limit)
 }
+
+function toPositiveAmount(value: number | string | null | undefined): number | null {
+  if (value === null || value === undefined || value === '') return null
+  const amount = typeof value === 'number' ? value : Number(value)
+  if (!Number.isFinite(amount) || amount <= 0) return null
+  return amount
+}
+
+function roundMoney(amount: number): number {
+  return Math.round(amount * 100) / 100
+}
+
+export type BookingAmountEstimate = {
+  /** € / personne (repas, cours) ou € / jour (chef à demeure). */
+  unitPrice: number | null
+  estimatedTotal: number | null
+}
+
+/**
+ * Total estimé d'une demande.
+ * Repas et cours : budget €/personne × convives.
+ * Chef à demeure : prix/jour × nombre de jours (1 si les dates ne sont pas encore connues).
+ * Un menu (€/personne) prime sur le budget pour un repas. Un prix personnalisé est déjà un total.
+ */
+export function estimateBookingAmount(input: {
+  serviceType: string | null | undefined
+  budget?: number | string | null
+  guestsCount?: number | string | null
+  totalPrice?: number | string | null
+  daysCount?: number | string | null
+  menuPricePerPerson?: number | string | null
+  isPriceCustom?: boolean | null
+}): BookingAmountEstimate {
+  const budget = toPositiveAmount(input.budget)
+  const guests = toPositiveAmount(input.guestsCount)
+  const totalPrice = toPositiveAmount(input.totalPrice)
+  const days = toPositiveAmount(input.daysCount)
+  const menuPrice = toPositiveAmount(input.menuPricePerPerson)
+
+  if (input.isPriceCustom && totalPrice) {
+    return { unitPrice: null, estimatedTotal: roundMoney(totalPrice) }
+  }
+
+  if (input.serviceType === 'mise_en_demeure') {
+    const perDay = totalPrice ?? budget
+    if (!perDay) return { unitPrice: null, estimatedTotal: null }
+    return { unitPrice: perDay, estimatedTotal: roundMoney(perDay * (days ?? 1)) }
+  }
+
+  if (input.serviceType === 'repas_domicile' && menuPrice && guests) {
+    return { unitPrice: menuPrice, estimatedTotal: roundMoney(menuPrice * guests) }
+  }
+
+  if (
+    (input.serviceType === 'repas_domicile' || input.serviceType === 'cours_cuisine') &&
+    budget &&
+    guests
+  ) {
+    return { unitPrice: budget, estimatedTotal: roundMoney(budget * guests) }
+  }
+
+  if (totalPrice) return { unitPrice: null, estimatedTotal: roundMoney(totalPrice) }
+  return { unitPrice: null, estimatedTotal: null }
+}

@@ -19,6 +19,7 @@ import {
 } from '@/lib/analytics/booking-funnel'
 import { EventAddressAutocomplete } from '@/components/booking/EventAddressAutocomplete'
 import { splitFullNameForBooking } from '@/lib/splitFullName'
+import { estimateBookingAmount } from '@/lib/globalBooking'
 import {
   GLOBAL_SERVICE_COPY,
   type GlobalServiceSlug,
@@ -83,6 +84,14 @@ export default function GlobalBookingForm({
   const title = isEn ? copy.titleEn : copy.titleFr
   const subtitle = isEn ? copy.subtitleEn : copy.subtitleFr
   const budgetUnit = isEn ? copy.budgetUnitEn : copy.budgetUnitFr
+  const perPersonTotal = useMemo(() => {
+    if (serviceType === 'mise_en_demeure') return null
+    return estimateBookingAmount({
+      serviceType,
+      budget: Number(budget),
+      guestsCount: Number(guestsCount),
+    }).estimatedTotal
+  }, [serviceType, budget, guestsCount])
 
   const steps = useMemo(
     () => [
@@ -423,6 +432,14 @@ export default function GlobalBookingForm({
                   </div>
                 </div>
 
+                {perPersonTotal != null && (
+                  <p className="rounded-xl bg-[#FFF8D6] px-4 py-3 text-sm font-medium text-neutral-900">
+                    {isEn
+                      ? `Estimated total: ${budget} € × ${guestsCount} guests = ${perPersonTotal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`
+                      : `Total estimé : ${budget} € × ${guestsCount} convives = ${perPersonTotal.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`}
+                  </p>
+                )}
+
                 {serviceType !== 'mise_en_demeure' && (
                   <div className={`grid gap-4 ${serviceType === 'repas_domicile' ? 'sm:grid-cols-2' : ''}`}>
                     <div>
@@ -511,7 +528,11 @@ export default function GlobalBookingForm({
                 <div className="rounded-2xl border border-[#FBCF03]/40 bg-[#FFF8D6]/50 px-4 py-3.5 sm:px-5">
                   <p className="text-sm font-semibold text-neutral-900">{title}</p>
                   <p className="mt-1 text-sm text-neutral-600">
-                    {budget} € · {guestsCount} {isEn ? 'guests' : 'convives'}
+                    {perPersonTotal != null
+                      ? isEn
+                        ? `${budget} € / guest × ${guestsCount} = ${perPersonTotal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`
+                        : `${budget} € / personne × ${guestsCount} = ${perPersonTotal.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`
+                      : `${budget} € · ${guestsCount} ${isEn ? 'guests' : 'convives'}`}
                     {city ? ` · ${city}` : ''}
                   </p>
                 </div>

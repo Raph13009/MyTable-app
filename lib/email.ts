@@ -406,6 +406,11 @@ function buildBookingDetailsHtml(bookingDetails: any): string {
     }
     if (bookingDetails.menuPricePerPerson) {
       detailsHtml += `<p><strong>Prix par personne (menu) :</strong> ${bookingDetails.menuPricePerPerson.toFixed(2)} €</p>`
+    } else {
+      const budgetUnit = Number(bookingDetails.budgetPerPerson)
+      if (Number.isFinite(budgetUnit) && budgetUnit > 0) {
+        detailsHtml += `<p><strong>Prix par personne :</strong> ${budgetUnit.toFixed(2)} €</p>`
+      }
     }
     if (bookingDetails.estimatedTotalPrice) {
       detailsHtml += `<p><strong>Prix total de la prestation :</strong> ${bookingDetails.estimatedTotalPrice.toFixed(2)} €</p>`
@@ -546,9 +551,16 @@ export const emailTemplates = {
       hideSelectedMenu: true,
     })
     const guestsText = `${bookingDetails.guestsCount}${bookingDetails.childrenCount > 0 ? ` (dont ${bookingDetails.childrenCount} ${bookingDetails.childrenCount === 1 ? 'enfant' : 'enfants'})` : ''}`
-    const budgetPerPersonText = bookingDetails.menuPricePerPerson
-      ? `${bookingDetails.menuPricePerPerson.toFixed(2)} €`
-      : 'non communiqué'
+    const positiveAmount = (value: unknown): number | null => {
+      const amount = Number(value)
+      return Number.isFinite(amount) && amount > 0 ? amount : null
+    }
+    const isPerDay = bookingDetails.serviceType === 'mise_en_demeure'
+    const unitPrice = isPerDay
+      ? positiveAmount(bookingDetails.pricePerDay) ?? positiveAmount(bookingDetails.budgetPerPerson)
+      : positiveAmount(bookingDetails.menuPricePerPerson) ?? positiveAmount(bookingDetails.budgetPerPerson)
+    const budgetUnitLabel = isPerDay ? 'Budget par jour' : 'Budget par personne'
+    const budgetPerPersonText = unitPrice != null ? `${unitPrice.toFixed(2)} €` : 'non communiqué'
     const totalBudgetText = bookingDetails.estimatedTotalPrice
       ? `${bookingDetails.estimatedTotalPrice.toFixed(2)} €`
       : (bookingDetails.totalPrice ? `${bookingDetails.totalPrice.toFixed(2)} €` : 'non communiqué')
@@ -577,7 +589,7 @@ export const emailTemplates = {
         <strong>Important :</strong> le montant affiché ci-dessous correspond au budget de cette demande de remplacement,
         et peut être différent du prix habituel de vos menus.
       </p>
-      <p><strong>Budget par personne :</strong> ${budgetPerPersonText}<br/>
+      <p><strong>${budgetUnitLabel} :</strong> ${budgetPerPersonText}<br/>
       <strong>Budget total estimé :</strong> ${totalBudgetText}</p>
       ${raceHtml}
       ${detailsHtml}

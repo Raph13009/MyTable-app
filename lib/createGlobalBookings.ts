@@ -9,6 +9,7 @@ import { formatDateForDisplay } from '@/lib/dateUtils'
 import { notifyChefFallbackBookingWhatsApp } from '@/lib/whatsapp'
 import { getBackupResponseTimeoutAt } from '@/lib/fallbackBookings'
 import {
+  estimateBookingAmount,
   stripGlobalMarker,
   withGlobalMarker,
   withLocaleMarker,
@@ -185,6 +186,14 @@ export async function createGlobalBookingsForChefs(
     const refuseUrl = `${baseUrl}/decision?token=${refuseToken}&action=refuse`
     const chefFirst = (chef.name || 'Chef').split(' ')[0]
 
+    const estimate = estimateBookingAmount({
+      serviceType: payload.serviceType,
+      budget: payload.budget,
+      guestsCount: payload.guestsCount,
+      totalPrice: payload.serviceType === 'mise_en_demeure' ? payload.budget : null,
+      daysCount: payload.selectedDates?.length || 0,
+    })
+
     const bookingDetails: any = {
       firstName: payload.firstName,
       lastName: payload.lastName,
@@ -196,11 +205,9 @@ export async function createGlobalBookingsForChefs(
       guestsCount: payload.guestsCount,
       childrenCount: payload.childrenCount || 0,
       notes: stripForChef(notes),
-      budgetPerPerson: payload.serviceType !== 'mise_en_demeure' ? payload.budget : null,
-      estimatedTotalPrice:
-        payload.serviceType === 'mise_en_demeure'
-          ? payload.budget * (payload.selectedDates?.length || 1)
-          : payload.budget * payload.guestsCount,
+      budgetPerPerson: payload.serviceType === 'mise_en_demeure' ? null : estimate.unitPrice,
+      pricePerDay: payload.serviceType === 'mise_en_demeure' ? estimate.unitPrice : null,
+      estimatedTotalPrice: estimate.estimatedTotal,
       bookingDate: payload.bookingDate
         ? formatDateForDisplay(payload.bookingDate, 'fr-FR')
         : null,
