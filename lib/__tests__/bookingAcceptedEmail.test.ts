@@ -24,6 +24,32 @@ describe('bookingAcceptedEmail branching', () => {
   it('uses manual variant for admin reassign', () => {
     assert.equal(resolveBookingAcceptedVariant(`${MANUAL_REASSIGN_MARKER}\nnote`), 'manual')
   })
+
+  it('manual reassign uses the chef presentation frame', () => {
+    assert.equal(getBookingAcceptedSubject('manual', 'fr'), 'Un chef est disponible pour votre événement !')
+    const html = buildBookingAcceptedToClientHtml(
+      'Nora',
+      'Camille',
+      'Martin',
+      'https://app.example/chat/conv-123',
+      'https://app.example',
+      {
+        variant: 'manual',
+        locale: 'fr',
+        profilePicture: 'https://cdn.example/avatar.jpg',
+        portraitText: 'Cuisine du marché.',
+        galleryUrls: ['https://cdn.example/dish1.jpg'],
+      }
+    )
+    assert.match(html, /Un chef est disponible pour votre événement !/)
+    assert.match(html, /Chef <strong>Camille<\/strong> est disponible pour vous accompagner/)
+    assert.match(html, /Portrait de Camille/)
+    assert.match(html, /Cuisine du marché\./)
+    assert.match(html, /avatar\.jpg/)
+    assert.match(html, /dish1\.jpg/)
+    assert.match(html, /Échanger avec le chef/)
+    assert.doesNotMatch(html, /nous avons trouvé un chef/i)
+  })
 })
 
 describe('bookingAcceptedEmail portrait + gallery', () => {

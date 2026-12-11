@@ -4,15 +4,9 @@ import { generateDecisionToken, hashToken, getBaseUrl, sanitizeBookingNotes } fr
 import { insertBookingNotesAsFirstMessage } from '@/lib/bookingConversation'
 import { ensureConversationParticipants } from '@/lib/ensureParticipants'
 import { sendEmail, emailTemplates, emailSubjects } from '@/lib/email'
-import { getServiceTypeLabel } from '@/lib/i18n/constants'
-import { formatDateForDisplay } from '@/lib/dateUtils'
-import { getBackupResponseTimeoutAt } from '@/lib/fallbackBookings'
-import {
-  MANUAL_REASSIGN_MARKER,
-  withManualReassignMarker,
-  stripManualReassignMarker,
-} from '@/lib/manualReassign'
-import { estimateBookingAmount, stripGlobalMarker } from '@/lib/globalBooking'
+import { buildBookingDetailsForChefEmail, getBackupResponseTimeoutAt } from '@/lib/fallbackBookings'
+import { withManualReassignMarker, stripChefFacingNotes } from '@/lib/manualReassign'
+import { estimateBookingAmount } from '@/lib/globalBooking'
 
 type AdminClient = SupabaseClient<Database>
 
@@ -30,9 +24,25 @@ export async function createReassignBookingsForChefs(
 
   const now = new Date()
   // Preserve client locale marker from the source request when present.
-  const notes = withManualReassignMarker(
-    `Reprise admin depuis ${sourceBooking.id}\n${sourceBooking.notes || ''}`
-  )
+  const notes = withManualReassignMarker(sourceBooking.notes || '')
+  const chefNotes = stripChefFacingNotes(sourceBooking.notes)
+  const bookingDetails = await buildBookingDetailsForChefEmail(supabase, sourceBooking)
+  bookingDetails.hideSelectedMenu = true
+  bookingDetails.notes = chefNotes
+  // E7: a meal price stored only in total_price is per person (70 € × 10 = 700 €), not the total.
+  if (
+    !bookingDetails.estimatedTotalPrice &&
+    !sourceBooking.is_price_custom &&
+    (sourceBooking.service_type === 'repas_domicile' || sourceBooking.service_type === 'cours_cuisine')
+  ) {
+    const unitFallback = estimateBookingAmount({
+      serviceType: sourceBooking.service_type,
+      budget: sourceBooking.total_price,
+      guestsCount: sourceBooking.guests_count,
+    })
+    if (unitFallback.unitPrice) bookingDetails.budgetPerPerson = unitFallback.unitPrice
+    if (unitFallback.estimatedTotal) bookingDetails.estimatedTotalPrice = unitFallback.estimatedTotal
+  }
   const baseUrl = getBaseUrl()
   const bookingIds: string[] = []
   let groupId: string | null = null
@@ -127,7 +137,7 @@ export async function createReassignBookingsForChefs(
       supabase,
       conversation.id,
       clientEmail,
-      sanitizeBookingNotes(stripManualReassignMarker(notes) || notes)
+      sanitizeBookingNotes(chefNotes)
     )
 
     const acceptToken = generateDecisionToken()
@@ -153,38 +163,6 @@ export async function createReassignBookingsForChefs(
     const acceptUrl = `${baseUrl}/decision?token=${acceptToken}&action=accept`
     const refuseUrl = `${baseUrl}/decision?token=${refuseToken}&action=refuse`
     const chefFirst = (chef.name || 'Chef').split(' ')[0]
-
-    const estimate = estimateBookingAmount({
-      serviceType: sourceBooking.service_type,
-      budget: sourceBooking.budget,
-      guestsCount: sourceBooking.guests_count,
-      totalPrice: sourceBooking.total_price,
-      daysCount: Array.isArray(sourceBooking.selected_dates)
-        ? sourceBooking.selected_dates.length
-        : 0,
-      isPriceCustom: sourceBooking.is_price_custom,
-    })
-    const isHomeChef = sourceBooking.service_type === 'mise_en_demeure'
-
-    const bookingDetails: any = {
-      firstName: sourceBooking.first_name,
-      lastName: sourceBooking.last_name,
-      phone: sourceBooking.phone,
-      serviceType: sourceBooking.service_type,
-      serviceTypeLabel: getServiceTypeLabel(sourceBooking.service_type, 'fr'),
-      city: sourceBooking.city,
-      postalCode: sourceBooking.postal_code,
-      guestsCount: sourceBooking.guests_count,
-      childrenCount: sourceBooking.children_count || 0,
-      notes: stripGlobalMarker(stripManualReassignMarker(notes)),
-      budgetPerPerson: isHomeChef ? null : estimate.unitPrice,
-      pricePerDay: isHomeChef ? estimate.unitPrice : null,
-      estimatedTotalPrice: estimate.estimatedTotal,
-      bookingDate: sourceBooking.booking_date
-        ? formatDateForDisplay(sourceBooking.booking_date, 'fr-FR')
-        : null,
-      hideSelectedMenu: true,
-    }
 
     if (chefEmail) {
       try {

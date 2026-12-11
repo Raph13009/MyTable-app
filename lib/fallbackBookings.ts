@@ -201,7 +201,7 @@ function getFallbackQueue(booking: any): string[] {
     : []
 }
 
-async function buildBookingDetailsForChefEmail(
+export async function buildBookingDetailsForChefEmail(
   supabase: AdminClient,
   currentBooking: any
 ): Promise<any> {

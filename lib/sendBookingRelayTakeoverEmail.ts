@@ -2,9 +2,14 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { sendEmail } from '@/lib/email'
 import {
   buildBookingRelayTakeoverToClientHtml,
+  buildRelayTakeoverOpsHtml,
+  formatBudgetLabel,
+  formatGuestsLabel,
   getBookingRelayTakeoverSubject,
+  mealMomentLabel,
 } from '@/lib/bookingRelayTakeoverEmail'
-import { getLocaleFromBookingNotes } from '@/lib/globalBooking'
+import { buildBookingDetailsForChefEmail } from '@/lib/fallbackBookings'
+import { estimateBookingAmount, getLocaleFromBookingNotes } from '@/lib/globalBooking'
 
 type AdminClient = SupabaseClient
 
@@ -26,6 +31,15 @@ export async function sendBookingRelayTakeoverEmail(
     city?: string | null
     booking_date?: string | null
     notes?: string | null
+    meal_time?: string | null
+    guests_count?: number | null
+    children_count?: number | null
+    service_type?: string | null
+    budget?: number | null
+    total_price?: number | null
+    menu_id?: string | null
+    is_price_custom?: boolean | null
+    selected_dates?: unknown
   },
   baseUrl: string
 ): Promise<void> {
@@ -40,18 +54,43 @@ export async function sendBookingRelayTakeoverEmail(
 
   const clientLabel =
     [booking.first_name, booking.last_name].filter(Boolean).join(' ') || booking.email
+
+  let mealLabel = mealMomentLabel(booking.meal_time)
+  let guestsLabel = formatGuestsLabel(booking.guests_count, booking.children_count)
+  let budgetLabel = '—'
+  try {
+    const details = await buildBookingDetailsForChefEmail(_supabase, booking)
+    if (details.mealTimeLabel) mealLabel = details.mealTimeLabel
+    if (details.guestsCount) guestsLabel = formatGuestsLabel(details.guestsCount, details.childrenCount)
+    let total = details.estimatedTotalPrice
+    if (
+      !total &&
+      !booking.is_price_custom &&
+      (booking.service_type === 'repas_domicile' || booking.service_type === 'cours_cuisine')
+    ) {
+      total = estimateBookingAmount({
+        serviceType: booking.service_type,
+        budget: booking.total_price,
+        guestsCount: booking.guests_count,
+      }).estimatedTotal
+    }
+    budgetLabel = formatBudgetLabel(total)
+  } catch (error) {
+    console.error('[relay] ops amount', error)
+  }
+
   await sendEmail({
     to: OPS_ALERT_EMAIL,
     subject: `[MyTable] Relais à prendre — demande ${booking.id.slice(0, 8)}`,
-    html: `
-      <p>Fin de chaîne chefs (refus ou délai) — aucun acceptant.</p>
-      <ul>
-        <li><strong>Booking:</strong> ${booking.id}</li>
-        <li><strong>Client:</strong> ${clientLabel} &lt;${booking.email}&gt;</li>
-        <li><strong>Ville:</strong> ${booking.city || '—'}</li>
-        <li><strong>Date:</strong> ${booking.booking_date || '—'}</li>
-      </ul>
-      <p>Action: sélectionner jusqu'à 2 profils adaptés (trame p.28).</p>
-    `,
+    html: buildRelayTakeoverOpsHtml({
+      bookingId: booking.id,
+      clientLabel,
+      clientEmail: booking.email,
+      city: booking.city,
+      bookingDate: booking.booking_date,
+      mealTimeLabel: mealLabel,
+      guestsLabel,
+      totalBudgetLabel: budgetLabel,
+    }),
   })
 }

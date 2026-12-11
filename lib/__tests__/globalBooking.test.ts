@@ -190,6 +190,7 @@ describe('global booking chef email', () => {
     assert.match(html, /Prix par personne :<\/strong> 70\.00 €/)
     assert.match(html, /Prix total de la prestation :<\/strong> 700\.00 €/)
     assert.doesNotMatch(html, /non communiqué/)
+    assert.doesNotMatch(html, /Reprise admin depuis/)
   })
 })
 

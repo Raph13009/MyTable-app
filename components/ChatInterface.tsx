@@ -8,6 +8,7 @@ import { createClient } from '@/lib/supabase/client'
 import { User } from '@supabase/supabase-js'
 import { Database } from '@/types/database'
 import { sanitizeMessage } from '@/lib/utils'
+import { stripChefFacingNotes } from '@/lib/manualReassign'
 import { useTranslation } from '@/hooks/useTranslation'
 import LanguageSwitcher from '@/components/LanguageSwitcher'
 import { formatDateForDisplay } from '@/lib/dateUtils'
@@ -148,7 +149,7 @@ export default function ChatInterface({
   }))
   const [messages, setMessages] = useState<Message[]>(sanitizedInitialMessages)
   const sanitizedBookingNotes = bookingRequest?.notes
-    ? sanitizeMessage(bookingRequest.notes)
+    ? sanitizeMessage(stripChefFacingNotes(bookingRequest.notes))
     : null
   const showBookingNotesInSidebar = Boolean(
     sanitizedBookingNotes &&

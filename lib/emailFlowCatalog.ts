@@ -128,9 +128,9 @@ export const EMAIL_FLOW_CATALOG: EmailFlowItem[] = [
     name: 'Acceptation — reprise manuelle',
     audience: 'Client',
     timing: 'Immédiat',
-    subjectFr: 'Bonne nouvelle, nous avons trouvé votre chef !',
-    subjectEn: 'Great news — we found your chef!',
-    when: 'Après relais Ops, un chef réassigné manuellement accepte.',
+    subjectFr: 'Un chef est disponible pour votre événement !',
+    subjectEn: 'A chef is available for your event!',
+    when: 'Après relais Ops, un chef réassigné manuellement accepte. Présente le chef (photo, portrait, galerie).',
     scenarios: ['accept', 'relay'],
   },
   {
@@ -295,7 +295,7 @@ export const EMAIL_FLOW_GUIDES: Partial<
     steps: [
       'Relais automatique : email client + alerte Ops.',
       'Ops choisit 1–2 chefs → mail remplacement (sans copy « course »).',
-      'Acceptation → « Bonne nouvelle, nous avons trouvé votre chef ! ».',
+      'Acceptation → « Un chef est disponible pour votre événement ! ».',
     ],
   },
 }

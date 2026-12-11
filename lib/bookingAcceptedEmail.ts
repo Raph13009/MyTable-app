@@ -42,10 +42,10 @@ const COPY = {
   fr: {
     subjectSimple: 'Réservation acceptée',
     subjectGlobal: 'Un chef est disponible pour votre événement !',
-    subjectManual: 'Bonne nouvelle, nous avons trouvé votre chef !',
+    subjectManual: 'Un chef est disponible pour votre événement !',
     titleSimple: 'Réservation acceptée',
     titleGlobal: 'Un chef est disponible pour votre événement !',
-    titleManual: 'Bonne nouvelle, nous avons trouvé votre chef !',
+    titleManual: 'Un chef est disponible pour votre événement !',
     hello: (name: string) => `Bonjour ${name},`,
     simpleBody: (chefFirst: string, chefLast: string) => {
       const chefLabel = [chefFirst, chefLast].filter(Boolean).join(' ')
@@ -55,9 +55,7 @@ const COPY = {
     globalIntro: (chefFirst: string) =>
       `Bonne nouvelle ! Chef <strong>${escapeHtml(chefFirst)}</strong> est disponible pour vous accompagner sur votre événement à venir !`,
     manualIntro: (chefFirst: string) =>
-      `Bonne nouvelle ! Nous avons trouvé un chef pour votre événement : Chef <strong>${escapeHtml(chefFirst)}</strong> !`,
-    manualSub:
-      'Il a bien pris connaissance de votre demande et est dès à présent disponible pour échanger avec vous.',
+      `Bonne nouvelle ! Chef <strong>${escapeHtml(chefFirst)}</strong> est disponible pour vous accompagner sur votre événement à venir !`,
     portraitHeading: (chefFirst: string) => `Portrait de ${chefFirst}`,
     messaging:
       'Le chef a pris connaissance de votre demande et se tient à votre disposition pour échanger avec vous. Vous pouvez dès maintenant lui écrire directement via notre messagerie sécurisée afin de discuter du menu, de vos envies et de tous les détails de votre événement.',
@@ -69,10 +67,10 @@ const COPY = {
   en: {
     subjectSimple: 'Booking accepted',
     subjectGlobal: 'A chef is available for your event!',
-    subjectManual: 'Great news — we found your chef!',
+    subjectManual: 'A chef is available for your event!',
     titleSimple: 'Booking accepted',
     titleGlobal: 'A chef is available for your event!',
-    titleManual: 'Great news — we found your chef!',
+    titleManual: 'A chef is available for your event!',
     hello: (name: string) => `Hello ${name},`,
     simpleBody: (chefFirst: string, chefLast: string) => {
       const chefLabel = [chefFirst, chefLast].filter(Boolean).join(' ')
@@ -82,8 +80,7 @@ const COPY = {
     globalIntro: (chefFirst: string) =>
       `Great news! Chef <strong>${escapeHtml(chefFirst)}</strong> is available to support you for your upcoming event!`,
     manualIntro: (chefFirst: string) =>
-      `Great news! We found a chef for your event: Chef <strong>${escapeHtml(chefFirst)}</strong>!`,
-    manualSub: 'They reviewed your request and are now available to chat with you.',
+      `Great news! Chef <strong>${escapeHtml(chefFirst)}</strong> is available to support you for your upcoming event!`,
     portraitHeading: (chefFirst: string) => `Portrait of ${chefFirst}`,
     messaging:
       'The chef has reviewed your request and is ready to chat with you. You can write to them now through our secure messaging to discuss the menu, your wishes, and every detail of your event.',
@@ -228,10 +225,7 @@ export function buildBookingAcceptedToClientHtml(
         </table>`
       : ''
 
-  const intro =
-    variant === 'manual'
-      ? `<p>${copy.manualIntro(chefFirst)}</p><p>${escapeHtml(copy.manualSub)}</p>`
-      : `<p>${copy.globalIntro(chefFirst)}</p>`
+  const intro = `<p>${variant === 'manual' ? copy.manualIntro(chefFirst) : copy.globalIntro(chefFirst)}</p>`
 
   const content = `
     <p>${copy.hello(safeClient)}</p>

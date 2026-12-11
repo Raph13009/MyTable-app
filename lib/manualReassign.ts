@@ -18,3 +18,19 @@ export function stripManualReassignMarker(notes: string | null | undefined): str
   if (!notes) return ''
   return notes.replace(MANUAL_REASSIGN_MARKER, '').trim()
 }
+
+const INTERNAL_NOTE_MARKER_RE = /\[\[mt:[^\]]+\]\]/g
+const REPRISE_ADMIN_LINE_RE = /^Reprise admin depuis\s+\S+\s*$/i
+
+/** Notes shown to a chef: no internal markers, no "Reprise admin depuis {id}". */
+export function stripChefFacingNotes(notes: string | null | undefined): string {
+  if (!notes) return ''
+  return notes
+    .replace(INTERNAL_NOTE_MARKER_RE, '')
+    .split('\n')
+    .filter((line) => !REPRISE_ADMIN_LINE_RE.test(line.trim()))
+    .join('\n')
+    .replace(/[ \t]+\n/g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
+}

@@ -46,6 +46,59 @@ export function getBookingRelayTakeoverSubject(locale?: string | null): string {
   return COPY[normalizeRelayEmailLocale(locale)].subject
 }
 
+export function mealMomentLabel(mealTime?: string | null): string | null {
+  if (mealTime === 'dejeuner') return 'Déjeuner'
+  if (mealTime === 'diner') return 'Dîner'
+  return null
+}
+
+export function formatGuestsLabel(guestsCount?: number | null, childrenCount?: number | null): string {
+  const guests = Number(guestsCount)
+  if (!Number.isFinite(guests) || guests <= 0) return '—'
+  const children = Number(childrenCount)
+  if (Number.isFinite(children) && children > 0) {
+    return `${guests} (dont ${children} ${children === 1 ? 'enfant' : 'enfants'})`
+  }
+  return String(guests)
+}
+
+export function formatBudgetLabel(amount?: number | null): string {
+  const value = Number(amount)
+  if (!Number.isFinite(value) || value <= 0) return '—'
+  return `${value.toFixed(2)} €`
+}
+
+/** E6 / E12 — alerte équipe. La trame courte reste, avec le moment, les convives et le budget. */
+export function buildRelayTakeoverOpsHtml(input: {
+  bookingId: string
+  clientLabel: string
+  clientEmail: string
+  city?: string | null
+  bookingDate?: string | null
+  mealTimeLabel?: string | null
+  guestsLabel?: string | null
+  totalBudgetLabel?: string | null
+}): string {
+  const city = input.city?.trim() || '—'
+  const date = input.bookingDate?.trim() || '—'
+  const meal = input.mealTimeLabel?.trim() || '—'
+  const guests = input.guestsLabel?.trim() || '—'
+  const budget = input.totalBudgetLabel?.trim() || '—'
+  return `
+      <p>Fin de chaîne chefs (refus ou délai) — aucun acceptant.</p>
+      <ul>
+        <li><strong>Booking:</strong> ${escapeHtml(input.bookingId)}</li>
+        <li><strong>Client:</strong> ${escapeHtml(input.clientLabel)} &lt;${escapeHtml(input.clientEmail)}&gt;</li>
+        <li><strong>Ville:</strong> ${escapeHtml(city)}</li>
+        <li><strong>Date:</strong> ${escapeHtml(date)}</li>
+        <li><strong>Moment du repas:</strong> ${escapeHtml(meal)}</li>
+        <li><strong>Nombre de convives:</strong> ${escapeHtml(guests)}</li>
+        <li><strong>Budget total:</strong> ${escapeHtml(budget)}</li>
+      </ul>
+      <p>Action: sélectionner jusqu'à 2 profils adaptés (trame p.28).</p>
+    `
+}
+
 export function buildBookingRelayTakeoverToClientHtml(
   clientFirstName: string,
   baseUrl?: string,

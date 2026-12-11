@@ -1,6 +1,7 @@
 import { Resend } from 'resend'
 import { getBaseUrl, escapeHtml } from './utils'
 import { getBudgetGlobalLabel, getValidationMessage, getBookingValidatedToChefSubject } from './i18n/constants'
+import { stripChefFacingNotes } from './manualReassign'
 
 // Resend : tous les emails transactionnels (notifications, confirmations).
 // L'authentification utilise email+mot de passe via /login.
@@ -359,7 +360,7 @@ export const emailSubjects = {
   bookingRelayTakeoverToClient: 'Nous prenons le relais pour votre demande !',
   bookingRelayTakeoverToClientEn: "We're taking over your request!",
   bookingAcceptedToClient: 'Un chef est disponible pour votre événement !',
-  bookingManualMatchToClient: 'Bonne nouvelle, nous avons trouvé votre chef !',
+  bookingManualMatchToClient: 'Un chef est disponible pour votre événement !',
   bookingAcceptedToChef: 'Réservation acceptée',
   bookingValidatedToClient: 'Votre réservation est confirmée – paiement à venir',
   bookingValidatedToChef: getBookingValidatedToChefSubject('fr'), // Utilise i18n
@@ -461,9 +462,12 @@ function buildBookingDetailsHtml(bookingDetails: any): string {
     }
   }
 
-  // Notes communes à tous les types
-  if (bookingDetails.notes) {
-    detailsHtml += `<p><strong>Notes :</strong> ${bookingDetails.notes}</p>`
+  // Notes communes à tous les types. La ligne « Reprise admin depuis {id} » est interne.
+  const visibleNotes = stripChefFacingNotes(
+    typeof bookingDetails.notes === 'string' ? bookingDetails.notes : ''
+  )
+  if (visibleNotes) {
+    detailsHtml += `<p><strong>Notes :</strong> ${visibleNotes}</p>`
   }
 
   detailsHtml += `</div>`
