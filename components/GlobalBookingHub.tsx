@@ -3,7 +3,6 @@
 import Link from 'next/link'
 import LanguageSwitcher from '@/components/LanguageSwitcher'
 import { useTranslation } from '@/hooks/useTranslation'
-import type { Locale } from '@/lib/i18n'
 import {
   GLOBAL_SERVICE_COPY,
   GLOBAL_SERVICE_SLUGS,
@@ -22,12 +21,8 @@ const HUB_PRICE_KEY: Record<GlobalServiceSlug, string> = {
   'chef-a-demeure': 'booking.globalHubPricePerDay',
 }
 
-type GlobalBookingHubProps = {
-  initialLocale: Locale
-}
-
-export default function GlobalBookingHub({ initialLocale }: GlobalBookingHubProps) {
-  const { t, locale } = useTranslation({ initialLocale })
+export default function GlobalBookingHub() {
+  const { t, locale } = useTranslation()
   const isEn = locale === 'en'
   const langQuery = `?lang=${locale}`
 

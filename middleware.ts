@@ -1,5 +1,10 @@
 import { type NextRequest, NextResponse } from 'next/server'
 import { updateSession } from '@/lib/supabase/middleware'
+import {
+  APP_LOCALE_COOKIE,
+  resolveIncomingLocale,
+  WP_LANG_COOKIE,
+} from '@/lib/i18n'
 
 export async function middleware(request: NextRequest) {
   // Force HTTPS in production
@@ -13,8 +18,28 @@ export async function middleware(request: NextRequest) {
       return NextResponse.redirect(url, 301)
     }
   }
-  
-  return await updateSession(request)
+
+  const locale = resolveIncomingLocale({
+    langParam: request.nextUrl.searchParams.get('lang'),
+    referer: request.headers.get('referer'),
+    wpLangCookie: request.cookies.get(WP_LANG_COOKIE)?.value,
+    appLocaleCookie: request.cookies.get(APP_LOCALE_COOKIE)?.value,
+  })
+
+  const requestHeaders = new Headers(request.headers)
+  if (locale) requestHeaders.set('x-gmt-locale', locale)
+
+  const response = await updateSession(request, requestHeaders)
+  if (locale) {
+    response.cookies.set(APP_LOCALE_COOKIE, locale, {
+      path: '/',
+      maxAge: 60 * 60 * 24 * 365,
+      sameSite: 'lax',
+      secure: process.env.NODE_ENV === 'production',
+      httpOnly: false,
+    })
+  }
+  return response
 }
 
 export const config = {

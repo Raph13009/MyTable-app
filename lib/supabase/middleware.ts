@@ -2,9 +2,10 @@ import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
 import { Database } from '@/types/database'
 
-export async function updateSession(request: NextRequest) {
+export async function updateSession(request: NextRequest, requestHeaders?: Headers) {
+  const headers = requestHeaders ?? new Headers(request.headers)
   let supabaseResponse = NextResponse.next({
-    request,
+    request: { headers },
   })
 
   const supabase = createServerClient<Database>(
@@ -18,7 +19,7 @@ export async function updateSession(request: NextRequest) {
         setAll(cookiesToSet) {
           cookiesToSet.forEach(({ name, value, options }) => request.cookies.set(name, value))
           supabaseResponse = NextResponse.next({
-            request,
+            request: { headers },
           })
           cookiesToSet.forEach(({ name, value, options }) => {
             // Force secure cookies in production

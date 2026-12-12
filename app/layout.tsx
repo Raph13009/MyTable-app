@@ -1,15 +1,22 @@
 import type { Metadata } from 'next'
+import { headers } from 'next/headers'
 import './globals.css'
 import LocaleProvider from '@/components/LocaleProvider'
 import GoogleTagManager from '@/components/analytics/GoogleTagManager'
+import { defaultLocale, isLocale, type Locale } from '@/lib/i18n'
 
 export const metadata: Metadata = {
   title: 'MyTable - Chat + Booking',
   description: 'Plateforme de réservation et chat avec les chefs',
   // Booking app must stay out of Google; marketing site guidemytable.fr is separate.
+  // noindex, but follow — links on these pages stay crawlable.
   robots: {
     index: false,
     follow: true,
+    googleBot: {
+      index: false,
+      follow: true,
+    },
   },
   icons: {
     icon: '/logo-cercle.ico',
@@ -24,18 +31,22 @@ export const metadata: Metadata = {
   },
 }
 
+function requestLocale(): Locale {
+  const value = headers().get('x-gmt-locale')
+  return isLocale(value) ? value : defaultLocale
+}
+
 export default function RootLayout({
   children,
 }: {
   children: React.ReactNode
 }) {
-  // Default to French, but will be overridden by client-side detection
+  const locale = requestLocale()
   return (
-    <html lang="fr">
+    <html lang={locale}>
       <body>
         <GoogleTagManager />
-        <LocaleProvider />
-        {children}
+        <LocaleProvider initialLocale={locale}>{children}</LocaleProvider>
       </body>
     </html>
   )

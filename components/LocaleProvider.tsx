@@ -1,37 +1,48 @@
 'use client'
 
-import { useEffect } from 'react'
-import { resolveLocale } from '@/lib/i18n'
+import { createContext, useEffect, useState, type ReactNode } from 'react'
+import { getLocaleFromUrl, resolveLocale, writeAppLocaleCookie, type Locale } from '@/lib/i18n'
+
+export const LocaleContext = createContext<Locale>('fr')
 
 /**
- * Client component to update HTML lang attribute based on detected locale
- * Écoute aussi les changements de locale dans localStorage
+ * Holds the locale for the whole app. The first value comes from the server
+ * (WordPress page language, ?lang=, or the app cookie) so the map and booking
+ * forms render in the right language without a French flash.
  */
-export default function LocaleProvider() {
+export default function LocaleProvider({
+  initialLocale,
+  children,
+}: {
+  initialLocale: Locale
+  children: ReactNode
+}) {
+  const [locale, setLocale] = useState<Locale>(initialLocale)
+
   useEffect(() => {
-    const updateLang = () => {
-      const locale = resolveLocale()
-      document.documentElement.lang = locale
+    const apply = (next: Locale) => {
+      setLocale(next)
+      document.documentElement.lang = next
+      writeAppLocaleCookie(next)
     }
 
-    // Mettre à jour au montage
-    updateLang()
+    apply(resolveLocale())
 
-    // Écouter les changements de localStorage (quand la langue change)
-    const handleStorageChange = () => {
-      updateLang()
+    const onChange = () => apply(resolveLocale())
+    const onPop = () => {
+      const fromUrl = getLocaleFromUrl()
+      if (fromUrl) apply(fromUrl)
     }
 
-    window.addEventListener('storage', handleStorageChange)
-    
-    // Écouter aussi les changements via un custom event (pour le même onglet)
-    window.addEventListener('localechange', handleStorageChange)
-
+    window.addEventListener('localechange', onChange)
+    window.addEventListener('storage', onChange)
+    window.addEventListener('popstate', onPop)
     return () => {
-      window.removeEventListener('storage', handleStorageChange)
-      window.removeEventListener('localechange', handleStorageChange)
+      window.removeEventListener('localechange', onChange)
+      window.removeEventListener('storage', onChange)
+      window.removeEventListener('popstate', onPop)
     }
   }, [])
 
-  return null
+  return <LocaleContext.Provider value={locale}>{children}</LocaleContext.Provider>
 }

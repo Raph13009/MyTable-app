@@ -1,9 +1,14 @@
+import { headers } from 'next/headers'
+import { defaultLocale, isLocale } from '@/lib/i18n'
+
 /**
  * Loading pour /book/[chefSlug] - affiché quand on ouvre "Voir le profil"
  * depuis l'explore embarqué (ex: guidemytable.fr).
  * Même animation que le passage liste ↔ carte (logo + spinner autour).
  */
 export default function BookChefLoading() {
+  const headerLocale = headers().get('x-gmt-locale')
+  const locale = isLocale(headerLocale) ? headerLocale : defaultLocale
   return (
     <div className="min-h-screen bg-[#FCFCFA]">
       <div className="fixed left-0 right-0 top-0 z-50 border-b border-black/20 bg-[#FBCF03] shadow-md">
@@ -34,7 +39,7 @@ export default function BookChefLoading() {
           />
         </div>
         <p className="mt-6 text-center text-sm font-medium text-[#6A6A6A]">
-          Chargement de la réservation...
+          {locale === 'en' ? 'Loading the booking...' : 'Chargement de la réservation...'}
         </p>
       </div>
     </div>

@@ -1,6 +1,5 @@
 import type { Metadata } from 'next'
 import { EmbedLocationSearch } from '@/components/explore/EmbedLocationSearch'
-import { parseEmbedSearchLocale } from '@/lib/i18n'
 
 export const metadata: Metadata = {
   title: 'Recherche de lieu | Guide My Table',
@@ -8,17 +7,13 @@ export const metadata: Metadata = {
   robots: {
     index: false,
     follow: true,
+    googleBot: {
+      index: false,
+      follow: true,
+    },
   },
 }
 
-type EmbedSearchPageProps = {
-  searchParams?: {
-    lang?: string
-  }
-}
-
-export default function EmbedSearchPage({ searchParams }: EmbedSearchPageProps) {
-  const initialLocale = parseEmbedSearchLocale(searchParams?.lang)
-
-  return <EmbedLocationSearch initialLocale={initialLocale} />
+export default function EmbedSearchPage() {
+  return <EmbedLocationSearch />
 }

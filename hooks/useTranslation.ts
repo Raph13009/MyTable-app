@@ -1,7 +1,8 @@
 'use client'
 
-import { useState, useEffect, useMemo } from 'react'
-import { resolveLocale, syncLocaleQueryParam, type Locale } from '@/lib/i18n'
+import { useContext, useMemo } from 'react'
+import { LocaleContext } from '@/components/LocaleProvider'
+import { setRuntimeLocale, syncLocaleQueryParam, type Locale } from '@/lib/i18n'
 import frMessages from '@/messages/fr.json'
 import enMessages from '@/messages/en.json'
 
@@ -13,37 +14,11 @@ const messages: Record<Locale, Messages> = {
 }
 
 /**
- * Professional translation hook with browser detection and persistence
- * Usage: const t = useTranslation()
- * t('common.loading') => "Chargement..." (fr) or "Loading..." (en)
+ * Translation hook. Locale comes from LocaleProvider, which is seeded on the
+ * server from the WordPress page (`/en`), `?lang=`, or the saved choice.
  */
-export function useTranslation(options?: { initialLocale?: Locale }) {
-  // Prefer server-provided locale (e.g. ?lang= from WordPress) to avoid FR flash before hydration.
-  const [locale, setLocaleState] = useState<Locale>(options?.initialLocale ?? 'fr')
-
-  // Sync with URL/localStorage changes (other tabs) and custom events (same tab)
-  useEffect(() => {
-    const handleLocaleChange = () => {
-      const newLocale = resolveLocale()
-      setLocaleState(newLocale)
-      if (typeof document !== 'undefined') {
-        document.documentElement.lang = newLocale
-      }
-    }
-
-    // Ensure client locale is applied after hydration to avoid SSR/client mismatch.
-    handleLocaleChange()
-
-    window.addEventListener('storage', handleLocaleChange)
-    window.addEventListener('localechange', handleLocaleChange)
-    window.addEventListener('popstate', handleLocaleChange)
-
-    return () => {
-      window.removeEventListener('storage', handleLocaleChange)
-      window.removeEventListener('localechange', handleLocaleChange)
-      window.removeEventListener('popstate', handleLocaleChange)
-    }
-  }, [])
+export function useTranslation() {
+  const locale = useContext(LocaleContext)
 
   const t = useMemo(() => {
     const currentMessages = messages[locale]
@@ -66,7 +41,6 @@ export function useTranslation(options?: { initialLocale?: Locale }) {
         return key
       }
 
-      // Replace parameters
       if (params) {
         return value.replace(/\{\{(\w+)\}\}/g, (match, paramKey) => {
           return params[paramKey]?.toString() || match
@@ -78,15 +52,10 @@ export function useTranslation(options?: { initialLocale?: Locale }) {
   }, [locale])
 
   const changeLocale = (newLocale: Locale) => {
-    if (typeof window !== 'undefined') {
-      localStorage.setItem('locale', newLocale)
-      syncLocaleQueryParam(newLocale)
-      document.documentElement.lang = newLocale
-      setLocaleState(newLocale)
-      window.dispatchEvent(new Event('localechange'))
-    } else {
-      setLocaleState(newLocale)
-    }
+    if (typeof window === 'undefined') return
+    localStorage.setItem('locale', newLocale)
+    syncLocaleQueryParam(newLocale)
+    setRuntimeLocale(newLocale)
   }
 
   return {

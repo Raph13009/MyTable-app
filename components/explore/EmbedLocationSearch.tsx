@@ -1,14 +1,14 @@
 'use client'
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useContext, useEffect, useRef, useState } from 'react'
 import { LocationSearchBar } from '@/components/explore/LocationSearchBar'
 import { trackEvent } from '@/lib/analytics/track'
 import {
   buildExplore2LocationUrl,
   type ExploreLocationSuggestion,
 } from '@/lib/exploreLocationSearch'
-import { parseEmbedSearchLocale } from '@/lib/i18n'
-import type { Locale } from '@/lib/i18n'
+import { LocaleContext } from '@/components/LocaleProvider'
+import { parseEmbedSearchLocale, setRuntimeLocale } from '@/lib/i18n'
 import { navigateBreakingOutOfIframe } from '@/lib/navigation'
 import frMessages from '@/messages/fr.json'
 import enMessages from '@/messages/en.json'
@@ -31,15 +31,11 @@ function isAllowedParentOrigin(origin: string): boolean {
   }
 }
 
-export function EmbedLocationSearch({ initialLocale = 'fr' }: { initialLocale?: Locale }) {
+export function EmbedLocationSearch() {
+  const locale = useContext(LocaleContext)
   const [query, setQuery] = useState('')
-  const [locale, setLocale] = useState<Locale>(initialLocale)
   const rootRef = useRef<HTMLDivElement | null>(null)
   const messages = messagesByLocale[locale]
-
-  useEffect(() => {
-    setLocale(initialLocale)
-  }, [initialLocale])
 
   useEffect(() => {
     document.documentElement.lang = locale
@@ -64,7 +60,7 @@ export function EmbedLocationSearch({ initialLocale = 'fr' }: { initialLocale?: 
     const handleMessage = (event: MessageEvent) => {
       if (!isAllowedParentOrigin(event.origin)) return
       if (!event.data || event.data.type !== EMBED_LANG_MESSAGE) return
-      setLocale(parseEmbedSearchLocale(event.data.lang))
+      setRuntimeLocale(parseEmbedSearchLocale(event.data.lang))
     }
     window.addEventListener('message', handleMessage)
     return () => window.removeEventListener('message', handleMessage)
