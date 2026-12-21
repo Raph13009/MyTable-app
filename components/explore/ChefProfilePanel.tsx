@@ -261,7 +261,7 @@ export function ChefProfilePanel({
       }`
     : isPane
       ? 'pointer-events-auto relative flex h-full w-full flex-col overflow-hidden border-r border-[#E8E6E1] bg-white'
-      : 'pointer-events-auto absolute inset-y-0 left-0 z-40 flex h-full w-[min(560px,100%)] flex-col overflow-hidden border-r border-[#E8E6E1] bg-white shadow-[18px_0_40px_rgba(26,35,50,0.08)] lg:w-[min(560px,48vw)]'
+      : 'pointer-events-auto absolute inset-y-0 left-0 z-40 flex h-full w-1/2 flex-col overflow-hidden border-r border-[#E8E6E1] bg-white shadow-[18px_0_40px_rgba(26,35,50,0.08)]'
 
   const goodToKnowItems = [
     { key: 'ingredients', icon: IconIngredients },
