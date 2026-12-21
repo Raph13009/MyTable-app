@@ -100,11 +100,13 @@ export function ChefProfilePanel({
   const { t, locale } = useTranslation()
   const closeButtonRef = useRef<HTMLButtonElement | null>(null)
   const menusTrackRef = useRef<HTMLDivElement | null>(null)
+  const photosTrackRef = useRef<HTMLDivElement | null>(null)
+  const thumbsColRef = useRef<HTMLDivElement | null>(null)
   const [profile, setProfile] = useState<ChefProfilePayload | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(false)
   const [activeImage, setActiveImage] = useState(0)
-  const [galleryOffset, setGalleryOffset] = useState(0)
+  const [galleryIndex, setGalleryIndex] = useState(0)
   const [lightboxOpen, setLightboxOpen] = useState(false)
   const [contactLoading, setContactLoading] = useState(false)
   const [menuIndex, setMenuIndex] = useState(0)
@@ -120,7 +122,7 @@ export function ChefProfilePanel({
     setLoading(true)
     setError(false)
     setActiveImage(0)
-    setGalleryOffset(0)
+    setGalleryIndex(0)
     setLightboxOpen(false)
     setMenuIndex(0)
     setProfile(null)
@@ -136,6 +138,8 @@ export function ChefProfilePanel({
         setError(true)
         setLoading(false)
       })
+    photosTrackRef.current?.scrollTo({ left: 0 })
+    thumbsColRef.current?.scrollTo({ top: 0 })
     return () => {
       cancelled = true
     }
@@ -160,14 +164,7 @@ export function ChefProfilePanel({
   const avatarUrl = profile?.profilePicture || chef.avatarImage || chef.image
   const hero = images[activeImage] || null
   const imageCount = images.length
-  const maxGalleryOffset = Math.max(0, imageCount - 3)
-  const safeGalleryOffset = Math.min(galleryOffset, maxGalleryOffset)
-  const collageHero = images[safeGalleryOffset] || null
-  const collageSide = [
-    images[safeGalleryOffset + 1],
-    images[safeGalleryOffset + 2],
-  ].filter(Boolean) as string[]
-  const remainingAfterCollage = Math.max(0, imageCount - (safeGalleryOffset + 3))
+  const safeGalleryIndex = Math.min(galleryIndex, Math.max(imageCount - 1, 0))
 
   const handleClose = () => {
     trackEvent('chef_profile_closed', { chef_id: chef.id, chef_slug: chef.slug, source: variant })
@@ -220,8 +217,26 @@ export function ChefProfilePanel({
     setLightboxOpen(true)
   }
 
-  const shiftGallery = (dir: -1 | 1) => {
-    setGalleryOffset((current) => Math.min(maxGalleryOffset, Math.max(0, current + dir)))
+  const goToGalleryPhoto = (index: number) => {
+    const next = Math.min(Math.max(index, 0), Math.max(imageCount - 1, 0))
+    setGalleryIndex(next)
+    const track = photosTrackRef.current
+    if (!track) return
+    track.scrollTo({ left: next * track.clientWidth, behavior: 'smooth' })
+  }
+
+  const onPhotosScroll = () => {
+    const track = photosTrackRef.current
+    if (!track || track.clientWidth <= 0) return
+    const next = Math.min(
+      Math.round(track.scrollLeft / track.clientWidth),
+      Math.max(imageCount - 1, 0)
+    )
+    setGalleryIndex(next)
+    const thumb = thumbsColRef.current?.children[next] as HTMLElement | undefined
+    const col = thumbsColRef.current
+    if (!thumb || !col) return
+    col.scrollTop = Math.max(0, thumb.offsetTop - col.clientHeight / 2 + thumb.offsetHeight / 2)
   }
 
   const scrollMenus = (dir: -1 | 1) => {
@@ -288,102 +303,110 @@ export function ChefProfilePanel({
               <>
                 <div
                   className={
-                    collageSide.length > 0
-                      ? 'relative hidden h-[320px] overflow-hidden rounded-[18px] sm:grid sm:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)] sm:grid-rows-2 sm:gap-2'
-                      : 'relative hidden h-[320px] overflow-hidden rounded-[18px] sm:block'
+                    imageCount > 1
+                      ? 'relative hidden h-[320px] sm:grid sm:grid-cols-[minmax(0,1fr)_88px] sm:gap-2'
+                      : 'relative hidden h-[320px] sm:block'
                   }
                 >
-                  {collageHero && (
-                    <button
-                      type="button"
-                      onClick={() => openLightbox(safeGalleryOffset)}
-                      className={
-                        collageSide.length > 0
-                          ? 'relative row-span-2 min-h-0 overflow-hidden bg-[#F4F4F4]'
-                          : 'relative h-full w-full overflow-hidden bg-[#F4F4F4]'
-                      }
-                      aria-label={t('explore.profile.enlargePhoto')}
+                  <div className="relative h-full overflow-hidden rounded-[18px] bg-[#F4F4F4]">
+                    <div
+                      ref={photosTrackRef}
+                      onScroll={onPhotosScroll}
+                      className="flex h-full snap-x snap-mandatory overflow-x-auto scroll-smooth [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
                     >
-                      <FramedPhoto
-                        src={collageHero}
-                        alt={displayName}
-                        width={900}
-                        quality={78}
-                        variant="thumb"
-                        fit="cover"
-                      />
-                    </button>
-                  )}
-                  {collageSide.map((url, index) => {
-                    const realIndex = safeGalleryOffset + index + 1
-                    const isLastSlot = index === collageSide.length - 1
-                    const showMoreBadge = isLastSlot && remainingAfterCollage > 0
-                    return (
-                      <button
-                        key={`${url}-side-${realIndex}`}
-                        type="button"
-                        onClick={() => openLightbox(realIndex)}
-                        className="relative min-h-0 overflow-hidden bg-[#F4F4F4]"
-                        aria-label={
-                          showMoreBadge
-                            ? t('explore.profile.galleryMore', { count: remainingAfterCollage })
-                            : `${t('explore.profile.gallery')} ${realIndex + 1}`
-                        }
-                      >
-                        <FramedPhoto
-                          src={url}
-                          alt=""
-                          width={480}
-                          quality={72}
-                          variant="thumb"
-                          fit="cover"
-                        />
-                        {showMoreBadge && (
-                          <span className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/35 text-[15px] font-bold text-white">
-                            +{remainingAfterCollage}
-                          </span>
-                        )}
-                      </button>
-                    )
-                  })}
+                      {images.map((url, index) => (
+                        <button
+                          key={`${url}-d-${index}`}
+                          type="button"
+                          onClick={() => openLightbox(index)}
+                          tabIndex={index === safeGalleryIndex ? 0 : -1}
+                          className="relative h-full w-full shrink-0 snap-start overflow-hidden bg-[#F4F4F4]"
+                          aria-label={t('explore.profile.enlargePhoto')}
+                        >
+                          <FramedPhoto
+                            src={url}
+                            alt={index === 0 ? displayName : ''}
+                            width={900}
+                            quality={78}
+                            variant="thumb"
+                            fit="cover"
+                          />
+                        </button>
+                      ))}
+                    </div>
+
+                    {imageCount > 1 && (
+                      <span className="pointer-events-none absolute bottom-2.5 left-2.5 z-[1] rounded-full bg-black/55 px-2.5 py-1 text-[11px] font-semibold tabular-nums text-white">
+                        {safeGalleryIndex + 1}/{imageCount}
+                      </span>
+                    )}
+
+                    {imageCount > 1 && (
+                      <>
+                        <button
+                          type="button"
+                          disabled={safeGalleryIndex <= 0}
+                          onClick={(event) => {
+                            event.stopPropagation()
+                            goToGalleryPhoto(safeGalleryIndex - 1)
+                          }}
+                          className="absolute bottom-3 right-[52px] z-[2] flex h-9 w-9 items-center justify-center rounded-full border border-white/40 bg-white/90 text-[#1A2332] shadow-sm disabled:opacity-35"
+                          aria-label={t('explore.profile.prevPhoto')}
+                        >
+                          <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+                            <path d="M15 6l-6 6 6 6" strokeLinecap="round" strokeLinejoin="round" />
+                          </svg>
+                        </button>
+                        <button
+                          type="button"
+                          disabled={safeGalleryIndex >= imageCount - 1}
+                          onClick={(event) => {
+                            event.stopPropagation()
+                            goToGalleryPhoto(safeGalleryIndex + 1)
+                          }}
+                          className="absolute bottom-3 right-3 z-[2] flex h-9 w-9 items-center justify-center rounded-full border border-white/40 bg-white/90 text-[#1A2332] shadow-sm disabled:opacity-35"
+                          aria-label={t('explore.profile.nextPhoto')}
+                        >
+                          <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+                            <path d="M9 6l6 6-6 6" strokeLinecap="round" strokeLinejoin="round" />
+                          </svg>
+                        </button>
+                      </>
+                    )}
+                  </div>
 
                   {imageCount > 1 && (
-                    <span className="pointer-events-none absolute bottom-2.5 left-2.5 z-[1] rounded-full bg-black/55 px-2.5 py-1 text-[11px] font-semibold tabular-nums text-white">
-                      {safeGalleryOffset + 1}/{imageCount}
-                    </span>
-                  )}
-
-                  {maxGalleryOffset > 0 && (
-                    <>
-                      <button
-                        type="button"
-                        disabled={safeGalleryOffset <= 0}
-                        onClick={(event) => {
-                          event.stopPropagation()
-                          shiftGallery(-1)
-                        }}
-                        className="absolute left-2 top-1/2 z-[2] flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full border border-white/40 bg-white/90 text-[#1A2332] shadow-sm disabled:opacity-35"
-                        aria-label={t('explore.profile.prevPhoto')}
-                      >
-                        <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
-                          <path d="M15 6l-6 6 6 6" strokeLinecap="round" strokeLinejoin="round" />
-                        </svg>
-                      </button>
-                      <button
-                        type="button"
-                        disabled={safeGalleryOffset >= maxGalleryOffset}
-                        onClick={(event) => {
-                          event.stopPropagation()
-                          shiftGallery(1)
-                        }}
-                        className="absolute right-2 top-1/2 z-[2] flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full border border-white/40 bg-white/90 text-[#1A2332] shadow-sm disabled:opacity-35"
-                        aria-label={t('explore.profile.nextPhoto')}
-                      >
-                        <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
-                          <path d="M9 6l6 6-6 6" strokeLinecap="round" strokeLinejoin="round" />
-                        </svg>
-                      </button>
-                    </>
+                    <div
+                      ref={thumbsColRef}
+                      className="flex h-full flex-col gap-2 overflow-y-auto [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+                    >
+                      {images.map((url, index) => {
+                        const isActive = index === safeGalleryIndex
+                        return (
+                          <button
+                            key={`${url}-thumb-${index}`}
+                            type="button"
+                            onClick={() => goToGalleryPhoto(index)}
+                            className={`relative h-[72px] w-full shrink-0 overflow-hidden rounded-[10px] bg-[#F4F4F4] transition-opacity ${
+                              isActive
+                                ? 'opacity-100 ring-2 ring-[#FBCF03]'
+                                : 'opacity-65 hover:opacity-100'
+                            }`}
+                            aria-label={`${t('explore.profile.gallery')} ${index + 1}`}
+                            aria-current={isActive ? 'true' : undefined}
+                          >
+                            <FramedPhoto
+                              src={url}
+                              alt=""
+                              width={240}
+                              quality={70}
+                              variant="thumb"
+                              fit="cover"
+                            />
+                          </button>
+                        )
+                      })}
+                    </div>
                   )}
                 </div>
 
