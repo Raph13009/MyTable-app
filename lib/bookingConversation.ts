@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { stripChefFacingNotes } from '@/lib/manualReassign'
 
 export async function insertBookingNotesAsFirstMessage(
   supabase: SupabaseClient,
@@ -6,7 +7,7 @@ export async function insertBookingNotesAsFirstMessage(
   clientEmail: string,
   notes: string | null | undefined
 ): Promise<void> {
-  const content = String(notes ?? '').trim()
+  const content = stripChefFacingNotes(notes)
   if (!content) return
 
   const { error } = await supabase.from('messages').insert({

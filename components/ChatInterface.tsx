@@ -145,7 +145,7 @@ export default function ChatInterface({
   // Sanitize initial messages (extra safety layer)
   const sanitizedInitialMessages = initialMessages.map(msg => ({
     ...msg,
-    content: sanitizeMessage(msg.content || '')
+    content: sanitizeMessage(stripChefFacingNotes(msg.content || ''))
   }))
   const [messages, setMessages] = useState<Message[]>(sanitizedInitialMessages)
   const sanitizedBookingNotes = bookingRequest?.notes
@@ -391,7 +391,7 @@ export default function ChatInterface({
           // Sanitize new message before adding to state (extra safety layer)
           const sanitizedNewMessage = {
             ...newMessage,
-            content: sanitizeMessage(newMessage.content || '')
+            content: sanitizeMessage(stripChefFacingNotes(newMessage.content || ''))
           }
           setMessages((prev) => {
             // Vérifier si le message existe déjà par ID (éviter doublons)
@@ -1917,7 +1917,7 @@ export default function ChatInterface({
                   
                   const contentWithoutIcon = message.content.replace(/^[✨🗑️✅❌ℹ️📋]+\s*/, '')
                   // Sanitize content before rendering (extra safety layer)
-                  const sanitizedContent = sanitizeMessage(contentWithoutIcon)
+                  const sanitizedContent = sanitizeMessage(stripChefFacingNotes(contentWithoutIcon))
                   
                   // Format spécial pour les messages de menu
                   if (isMenuMessage) {
@@ -2012,7 +2012,7 @@ export default function ChatInterface({
                         style={{ wordBreak: 'break-word', overflowWrap: 'break-word' }}
                       >
                         <div className={`text-[15px] leading-relaxed whitespace-pre-wrap break-words ${contentClasses}`} style={{ wordBreak: 'break-word', overflowWrap: 'break-word', maxWidth: '100%' }}>
-                          {sanitizeMessage(message.content)}
+                          {sanitizeMessage(stripChefFacingNotes(message.content))}
                         </div>
                       </div>
                       

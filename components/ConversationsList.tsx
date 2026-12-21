@@ -7,6 +7,7 @@ import { createClient } from '@/lib/supabase/client'
 import { useTranslation } from '@/hooks/useTranslation'
 import LanguageSwitcher from '@/components/LanguageSwitcher'
 import { formatDateForDisplay } from '@/lib/dateUtils'
+import { stripChefFacingNotes } from '@/lib/manualReassign'
 
 type ConversationStatus = 'ongoing' | 'pending' | 'closed'
 
@@ -317,7 +318,7 @@ export default function ConversationsList({ conversations, currentUser, particip
                   
                   // Format dernier message
                   const lastMessagePreview = conversation.lastMessage
-                    ? conversation.lastMessage.content.trim()
+                    ? stripChefFacingNotes(conversation.lastMessage.content)
                     : null
                   
                   return (
