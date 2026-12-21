@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { createClient } from '@/lib/supabase/server'
+import { stripChefFacingNotes } from '@/lib/manualReassign'
 
 const ADMIN_UID = '8d154623-1aba-475c-9a7b-9ab39f3f84d2'
 const DEFAULT_LIMIT = 40
@@ -130,7 +131,11 @@ export async function GET(request: NextRequest) {
       return {
         ...conv,
         bookingRequest,
-        lastMessage: lastMessageByConv.get(conv.id) || null,
+        lastMessage: (() => {
+          const last = lastMessageByConv.get(conv.id) || null
+          if (!last) return null
+          return { ...last, content: stripChefFacingNotes(last.content) }
+        })(),
       }
     })
 

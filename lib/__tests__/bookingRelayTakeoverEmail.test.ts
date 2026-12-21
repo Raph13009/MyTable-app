@@ -87,6 +87,13 @@ describe('bookingRelayTakeoverEmail', () => {
     )
   })
 
+  it('hides the locale marker from conversation openings', () => {
+    assert.equal(
+      stripChefFacingNotes('[[mt:lang:en]]\nBonjour, nous serons cinq personnes'),
+      'Bonjour, nous serons cinq personnes'
+    )
+  })
+
   it('keeps emailSubjects / legacy refused templates aligned on the relay copy', () => {
     assert.equal(
       emailSubjects.bookingRelayTakeoverToClient,
