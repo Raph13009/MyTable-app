@@ -40,6 +40,7 @@ import {
 import { splitFullNameForBooking } from '@/lib/splitFullName'
 import { EventAddressAutocomplete } from '@/components/booking/EventAddressAutocomplete'
 import { AnnexChefCard } from '@/components/booking/AnnexChefCard'
+import { AnnexChefsCarousel } from '@/components/booking/AnnexChefsCarousel'
 import { createClient } from '@/lib/supabase/client'
 import {
   clearExploreEventBriefSession,
@@ -2194,7 +2195,7 @@ export default function BookingForm({ chef, chefName, menus }: BookingFormProps)
 
         {resolvedNearbyChefs.length > 0 && (
           <div className="space-y-4">
-            <div className="flex gap-3 overflow-x-auto pb-1 [-ms-overflow-style:none] [scrollbar-width:none] sm:grid sm:grid-cols-3 sm:gap-4 sm:overflow-visible sm:pb-0 [&::-webkit-scrollbar]:hidden">
+            <AnnexChefsCarousel itemCount={Math.min(resolvedNearbyChefs.length, 6)}>
               {resolvedNearbyChefs.slice(0, 6).map((nearbyChef) => {
                 const selected = formData.nearbyChefIds.includes(nearbyChef.id)
                 const disabled = !selected && formData.nearbyChefIds.length >= 3
@@ -2202,7 +2203,11 @@ export default function BookingForm({ chef, chefName, menus }: BookingFormProps)
                   ? nearbyChef.dish_photos.filter((url): url is string => typeof url === 'string' && url.length > 0).slice(0, 3)
                   : []
                 return (
-                  <div key={nearbyChef.id} className="w-[42vw] max-w-[220px] shrink-0 sm:w-auto sm:max-w-none">
+                  <div
+                    key={nearbyChef.id}
+                    data-annex-card
+                    className="w-[42vw] max-w-[220px] shrink-0 snap-start sm:w-auto sm:max-w-none"
+                  >
                     <AnnexChefCard
                       chef={{
                         id: nearbyChef.id,
@@ -2219,7 +2224,7 @@ export default function BookingForm({ chef, chefName, menus }: BookingFormProps)
                   </div>
                 )
               })}
-            </div>
+            </AnnexChefsCarousel>
             <p className="text-sm font-semibold text-neutral-900">
               {t('booking.recommendedNearbyChefsMicrocopy')}
             </p>

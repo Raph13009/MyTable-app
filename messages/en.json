@@ -284,6 +284,8 @@
     "annexSkipStep": "Skip this step",
     "annexFromGuests": "From {{count}} guests",
     "annexCuisineFallback": "Chef’s cuisine",
+    "annexCarouselPrev": "Previous chefs",
+    "annexCarouselNext": "Next chefs",
     "additionalInfo": "Additional information",
     "recommendedNearbyChefsTitle": "Maximize your chance of getting a Chef",
     "recommendedNearbyChefsDescriptionPart1": "If your Chef is unavailable, we will forward your request to the other Chefs you have selected. ",
