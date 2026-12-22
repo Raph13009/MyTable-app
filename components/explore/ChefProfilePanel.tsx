@@ -304,11 +304,11 @@ export function ChefProfilePanel({
                 <div
                   className={
                     imageCount > 1
-                      ? 'relative hidden h-[320px] sm:grid sm:grid-cols-[minmax(0,1fr)_88px] sm:gap-2'
-                      : 'relative hidden h-[320px] sm:block'
+                      ? 'relative hidden sm:grid sm:grid-cols-[minmax(0,1fr)_148px] sm:items-stretch sm:gap-2'
+                      : 'relative hidden sm:block'
                   }
                 >
-                  <div className="relative h-full overflow-hidden rounded-[18px] bg-[#F4F4F4]">
+                  <div className="relative aspect-square w-full overflow-hidden rounded-[18px] bg-[#F4F4F4]">
                     <div
                       ref={photosTrackRef}
                       onScroll={onPhotosScroll}
@@ -376,9 +376,10 @@ export function ChefProfilePanel({
                   </div>
 
                   {imageCount > 1 && (
+                    <div className="relative min-h-0 self-stretch">
                     <div
                       ref={thumbsColRef}
-                      className="flex h-full flex-col gap-2 overflow-y-auto [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+                      className="absolute inset-0 flex flex-col gap-2 overflow-y-auto [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
                     >
                       {images.map((url, index) => {
                         const isActive = index === safeGalleryIndex
@@ -387,7 +388,7 @@ export function ChefProfilePanel({
                             key={`${url}-thumb-${index}`}
                             type="button"
                             onClick={() => goToGalleryPhoto(index)}
-                            className={`relative h-[72px] w-full shrink-0 overflow-hidden rounded-[10px] bg-[#F4F4F4] transition-opacity ${
+                            className={`relative aspect-square w-full shrink-0 overflow-hidden rounded-[10px] bg-[#F4F4F4] transition-opacity ${
                               isActive
                                 ? 'opacity-100 ring-2 ring-[#FBCF03]'
                                 : 'opacity-65 hover:opacity-100'
@@ -406,6 +407,7 @@ export function ChefProfilePanel({
                           </button>
                         )
                       })}
+                    </div>
                     </div>
                   )}
                 </div>
