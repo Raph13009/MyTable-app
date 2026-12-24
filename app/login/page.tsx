@@ -39,7 +39,16 @@ export default function LoginPage() {
   // le token et on redirige. Aucun magic link n'est envoyé depuis cette page.
   useEffect(() => {
     const handleIncomingHash = async () => {
-      if (typeof window === 'undefined' || !window.location.hash) return
+      if (typeof window === 'undefined') return
+
+      const code = searchParams.get('code')
+      if (code) {
+        const next = searchParams.get('next') || '/auth/reset-password'
+        window.location.href = `/auth/callback?code=${encodeURIComponent(code)}&next=${encodeURIComponent(next)}`
+        return
+      }
+
+      if (!window.location.hash) return
 
       const hashParams = new URLSearchParams(window.location.hash.substring(1))
       const accessToken = hashParams.get('access_token')
@@ -173,16 +182,19 @@ export default function LoginPage() {
     try {
       setLoading(true)
       const next = searchParams.get('next') || '/dashboard'
-      const redirectTo = `${window.location.origin}/auth/callback?next=${encodeURIComponent(
-        `/auth/reset-password?next=${encodeURIComponent(next)}`
-      )}`
-
-      const { error: resetError } = await supabase.auth.resetPasswordForEmail(normalizedEmail, {
-        redirectTo,
+      const response = await fetch('/api/auth/password-setup', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: normalizedEmail, next }),
       })
+      const payload = await response.json().catch(() => ({}))
 
-      if (resetError) {
-        setError(t('auth.resetEmailSendError', { message: resetError.message }))
+      if (!response.ok) {
+        setError(
+          t('auth.resetEmailSendError', {
+            message: payload.error || t('auth.genericError'),
+          })
+        )
         setLoading(false)
         return
       }

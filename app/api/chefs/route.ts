@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { ensureUniqueChefSlug } from '@/lib/chef-slug'
+import { ensureAuthUserByEmail } from '@/lib/authUsers'
 
 /**
  * Route API pour créer un chef
@@ -28,36 +29,8 @@ export async function POST(request: NextRequest) {
     // Créer l'utilisateur auth pour le chef
     let chefUserId: string | null = null
     try {
-      // Essayer de créer l'utilisateur (créera une erreur si existe déjà)
-      const { data: newUser, error: createError } = await supabase.auth.admin.createUser({
-        email: email,
-        email_confirm: true,
-      })
-
-      if (createError) {
-        // Si l'utilisateur existe déjà, on le récupère
-        if (createError.message.includes('already registered') || createError.message.includes('already exists')) {
-          // Lister les utilisateurs pour trouver celui qui existe
-          const { data: users } = await supabase.auth.admin.listUsers()
-          const existingUser = users?.users.find(u => u.email === email)
-          
-          if (existingUser) {
-            chefUserId = existingUser.id
-          } else {
-            return NextResponse.json(
-              { error: 'Utilisateur existe mais introuvable' },
-              { status: 500 }
-            )
-          }
-        } else {
-          return NextResponse.json(
-            { error: `Erreur lors de la création de l'utilisateur auth: ${createError.message}` },
-            { status: 500 }
-          )
-        }
-      } else if (newUser?.user) {
-        chefUserId = newUser.user.id
-      }
+      const chefUser = await ensureAuthUserByEmail(supabase, email)
+      chefUserId = chefUser.id
     } catch (error: any) {
       return NextResponse.json(
         { error: `Erreur lors de la création de l'utilisateur auth: ${error.message}` },

@@ -14,6 +14,7 @@ import { normalizeBookingAddressForDb } from '@/lib/bookingAddress'
 import { geocodeBookingAddress } from '@/lib/geocodeBookingAddress'
 import { notifyChefNewBookingWhatsApp } from '@/lib/whatsapp'
 import { requireBookingSession } from '@/lib/bookingAuth'
+import { ensureAuthUserByEmail } from '@/lib/authUsers'
 
 const COURSE_BUDGET_MAP: Record<string, number> = {
   '50': 50,
@@ -645,16 +646,14 @@ export async function POST(request: NextRequest) {
     // Client is always authenticated at this point
     const clientUserId = auth.userId
 
-    // Pour le chef, récupérer son user_id existant (les chefs sont créés séparément)
+    // Pour le chef, récupérer ou créer son compte auth (pagination complète).
     let chefUserId: string | null = null
     try {
-      const { data: users } = await supabase.auth.admin.listUsers()
       const lookupChefEmail = ((chef as any).email || '').toLowerCase().trim()
-      const existingChefUser = users?.users.find(u => (u.email || '').toLowerCase().trim() === lookupChefEmail)
-      if (existingChefUser) {
-        chefUserId = existingChefUser.id
+      if (lookupChefEmail) {
+        const chefUser = await ensureAuthUserByEmail(supabase, lookupChefEmail)
+        chefUserId = chefUser.id
       }
-      // Si le chef n'a pas d'utilisateur auth, on continue sans (il faudra le créer manuellement)
     } catch (error) {
       console.error('Error getting chef user:', error)
     }

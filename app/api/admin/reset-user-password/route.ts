@@ -1,7 +1,16 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { createClient } from '@/lib/supabase/server'
+import {
+  ensureAuthUserByEmail,
+  findAuthUserByEmail,
+  normalizeAuthEmail,
+} from '@/lib/authUsers'
+import { sendPasswordSetupEmail } from '@/lib/passwordSetupEmail'
 
 export const dynamic = 'force-dynamic'
+
+const ADMIN_UID = '8d154623-1aba-475c-9a7b-9ab39f3f84d2'
 
 /**
  * Admin API to check user status and send password reset link
@@ -9,8 +18,14 @@ export const dynamic = 'force-dynamic'
  */
 export async function GET(request: NextRequest) {
   try {
+    const sessionClient = await createClient()
+    const { data: { user: adminUser }, error: adminError } = await sessionClient.auth.getUser()
+    if (adminError || !adminUser || adminUser.id !== ADMIN_UID) {
+      return NextResponse.json({ error: 'Non autorisé' }, { status: 403 })
+    }
+
     const { searchParams } = new URL(request.url)
-    const email = searchParams.get('email')?.toLowerCase().trim()
+    const email = normalizeAuthEmail(searchParams.get('email') || '')
 
     if (!email) {
       return NextResponse.json(
@@ -20,27 +35,14 @@ export async function GET(request: NextRequest) {
     }
 
     const supabase = createAdminClient()
-
-    // 1. Check if user exists in auth.users
-    const { data: users, error: listError } = await supabase.auth.admin.listUsers()
-    
-    if (listError) {
-      console.error('[reset-user-password] Error listing users:', listError)
-      return NextResponse.json(
-        { error: 'Failed to list users', details: listError.message },
-        { status: 500 }
-      )
-    }
-
-    const user = users?.users.find(u => u.email?.toLowerCase() === email)
+    let user = await findAuthUserByEmail(supabase, email)
 
     if (!user) {
-      // User doesn't exist - check if they exist in chefs table
       const { data: chefData, error: chefError } = await supabase
         .from('chefs')
         .select('email, name, last_name')
         .ilike('email', email)
-        .single()
+        .maybeSingle()
 
       if (chefError || !chefData) {
         return NextResponse.json({
@@ -50,39 +52,25 @@ export async function GET(request: NextRequest) {
         })
       }
 
-      // Chef exists - extract email
-      const chefEmail = (chefData as any).email as string
-      
-      // Chef exists in chefs table but not in auth.users - create them
-      const { data: newUser, error: createError } = await supabase.auth.admin.createUser({
+      const chefEmail = normalizeAuthEmail((chefData as any).email as string)
+      user = await ensureAuthUserByEmail(supabase, chefEmail)
+      await sendPasswordSetupEmail({
+        supabase,
         email: chefEmail,
-        email_confirm: true,
+        next: '/dashboard',
       })
-
-      if (createError) {
-        console.error('[reset-user-password] Error creating user:', createError)
-        return NextResponse.json(
-          { 
-            error: 'Failed to create user', 
-            details: createError.message,
-            chefExists: true,
-            chefData: chefData 
-          },
-          { status: 500 }
-        )
-      }
 
       return NextResponse.json({
         exists: false,
         created: true,
-        userId: newUser.user?.id,
+        userId: user.id,
         email: chefEmail,
-        message: 'User was created. They can now use "Forgot Password" on the login page.',
-        chefData: chefData,
+        success: true,
+        message: `Compte créé et email de mot de passe envoyé à ${chefEmail}`,
+        chefData,
       })
     }
 
-    // 2. User exists - get detailed info
     const userInfo = {
       id: user.id,
       email: user.email,
@@ -95,27 +83,11 @@ export async function GET(request: NextRequest) {
       })),
     }
 
-    // 3. Send password reset email
-    const appUrl = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000'
-    const redirectTo = `${appUrl}/auth/callback?next=${encodeURIComponent('/login?reset=success')}`
-
-    const { error: resetError } = await supabase.auth.admin.generateLink({
-      type: 'recovery',
-      email: user.email!,
-      options: {
-        redirectTo,
-      },
+    await sendPasswordSetupEmail({
+      supabase,
+      email: user.email || email,
+      next: '/dashboard',
     })
-
-    if (resetError) {
-      console.error('[reset-user-password] Error generating reset link:', resetError)
-      return NextResponse.json({
-        exists: true,
-        userInfo,
-        error: 'Failed to send reset email',
-        details: resetError.message,
-      }, { status: 500 })
-    }
 
     return NextResponse.json({
       success: true,
@@ -124,7 +96,6 @@ export async function GET(request: NextRequest) {
       message: `Password reset email sent to ${email}`,
       instructions: 'The user should check their email (including spam folder) for a password reset link.',
     })
-
   } catch (error: any) {
     console.error('[reset-user-password] Unexpected error:', error)
     return NextResponse.json(
