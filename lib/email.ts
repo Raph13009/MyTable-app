@@ -525,6 +525,7 @@ export const emailTemplates = {
       ${priorityBlock}
       ${detailsHtml}
       <p>Veuillez accepter ou refuser cette demande :</p>
+      <p>Première connexion ? Sur la page de connexion, cliquez sur <strong>Mot de passe oublié / Créer un mot de passe</strong> pour recevoir le lien par email.</p>
     `
     
     // Boutons jaunes et complètement arrondis pour le chef

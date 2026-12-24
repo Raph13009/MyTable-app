@@ -5,6 +5,8 @@ import { ensureUniqueChefSlug } from '@/lib/chef-slug'
 import { MAX_CHEF_DISH_PHOTOS } from '@/lib/chefProfile'
 import { normalizeChefPhoneForStorage } from '@/lib/chefPhone'
 import { MAX_MENUS_PER_CHEF, normalizeChefMenusPayload } from '@/lib/menuDetails'
+import { ensureAuthUserByEmail } from '@/lib/authUsers'
+import { sendPasswordSetupEmail } from '@/lib/passwordSetupEmail'
 
 const ADMIN_UID = '8d154623-1aba-475c-9a7b-9ab39f3f84d2'
 
@@ -186,14 +188,18 @@ export async function POST(request: NextRequest) {
       throw chefError
     }
 
-    // Créer l'utilisateur auth
-    const { data: authUser, error: authError } = await supabaseAdmin.auth.admin.createUser({
-      email: normalizedEmail,
-      email_confirm: true,
-    })
-
-    if (authError) {
-      console.error('Error creating auth user:', authError)
+    // Créer l'utilisateur auth puis envoyer le lien de création de mot de passe
+    let authUser: { user: { id: string; email?: string } | null } = { user: null }
+    try {
+      const ensuredUser = await ensureAuthUserByEmail(supabaseAdmin, normalizedEmail)
+      authUser = { user: ensuredUser }
+      await sendPasswordSetupEmail({
+        supabase: supabaseAdmin,
+        email: normalizedEmail,
+        next: '/dashboard',
+      })
+    } catch (authError) {
+      console.error('Error creating auth user or sending password setup email:', authError)
       // On continue même si l'auth échoue, on peut le créer plus tard
     }
 
